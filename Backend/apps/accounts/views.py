@@ -9,6 +9,8 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
 from apps.accounts.serializers import LoginSerializer, UserSerializer
+from apps.audit.models import AuditLog
+from apps.audit.services import record
 
 
 class LoginRateThrottle(AnonRateThrottle):
@@ -34,11 +36,13 @@ class LoginView(APIView):
         serializer.is_valid(raise_exception=True)
         user = serializer.validated_data["user"]
         login(request, user)
+        record(request=request, action=AuditLog.Action.LOGIN, target=user)
         return Response(UserSerializer(user).data)
 
 
 class LogoutView(APIView):
     def post(self, request: Request) -> Response:
+        record(request=request, action=AuditLog.Action.LOGOUT, target=request.user)
         logout(request)
         return Response(status=status.HTTP_204_NO_CONTENT)
 

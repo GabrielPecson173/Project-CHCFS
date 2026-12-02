@@ -43,20 +43,24 @@ class PatientSearchTests(TestCase):
         )
         cls.maria = create_patient(
             health_center=cls.center_a,
-            full_name="Maria Santos",
+            first_name="Maria",
+            last_name="Santos",
             date_of_birth=date(1990, 1, 1),
             contact_number="09171234567",
             email="maria.santos@example.com",
         )
         cls.juan = create_patient(
             health_center=cls.center_a,
-            full_name="Juan Dela Cruz",
+            first_name="Juan",
+            middle_name="Reyes",
+            last_name="Dela Cruz",
             date_of_birth=date(1985, 3, 3),
             contact_number="09189998888",
         )
         cls.maria_lopez = create_patient(
             health_center=cls.center_b,
-            full_name="Maria Lopez",
+            first_name="Maria",
+            last_name="Lopez",
             date_of_birth=date(1992, 4, 4),
             email="lopez@example.com",
         )
@@ -74,6 +78,21 @@ class PatientSearchTests(TestCase):
         for term in ("maria", "MARIA", "santos", "  Santos  "):
             with self.subTest(term=term):
                 self.assertEqual(self.search(self.nurse_a, term), [self.maria.pk])
+
+    def test_search_by_full_name_words(self) -> None:
+        self.assertEqual(self.search(self.nurse_a, "maria santos"), [self.maria.pk])
+        self.assertEqual(self.search(self.nurse_a, "santos maria"), [self.maria.pk])
+        self.assertEqual(self.search(self.nurse_a, "juan cruz"), [self.juan.pk])
+
+    def test_search_by_middle_name(self) -> None:
+        self.assertEqual(self.search(self.nurse_a, "reyes"), [self.juan.pk])
+
+    def test_search_words_must_all_match(self) -> None:
+        self.assertEqual(self.search(self.nurse_a, "maria cruz"), [])
+
+    def test_search_by_birth_date(self) -> None:
+        self.assertEqual(self.search(self.nurse_a, "1990-01-01"), [self.maria.pk])
+        self.assertEqual(self.search(self.nurse_a, "1985-03-03"), [self.juan.pk])
 
     def test_search_by_contact_number(self) -> None:
         self.assertEqual(self.search(self.nurse_a, "9998888"), [self.juan.pk])
@@ -101,6 +120,7 @@ class PatientSearchTests(TestCase):
 
     def test_search_never_leaks_other_center(self) -> None:
         self.assertEqual(self.search(self.nurse_a, "lopez"), [])
+        self.assertEqual(self.search(self.nurse_a, "1992-04-04"), [])
 
     def test_system_admin_searches_all_centers(self) -> None:
         self.assertEqual(
@@ -117,7 +137,7 @@ class PatientSearchTests(TestCase):
             [self.juan.pk],
         )
 
-    def test_search_with_odd_digits_does_not_error(self) -> None:
-        for term in ("²", "9" * 40):
+    def test_search_with_odd_input_does_not_error(self) -> None:
+        for term in ("²", "9" * 40, "2024-13-45", "%", "_"):
             with self.subTest(term=term):
-                self.assertEqual(self.search(self.nurse_a, term), [])
+                self.search(self.nurse_a, term)

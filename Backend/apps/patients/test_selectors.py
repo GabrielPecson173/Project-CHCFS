@@ -29,9 +29,9 @@ class PatientListTests(TestCase):
             "nurse.a", User.Role.NURSE_MIDWIFE, cls.center_a
         )
         cls.bhw_b = cls.create_user("bhw.b", User.Role.BHW, cls.center_b)
-        cls.patient_a1 = cls.create_patient(cls.center_a, "Patient A1")
-        cls.patient_a2 = cls.create_patient(cls.center_a, "Patient A2")
-        cls.patient_b1 = cls.create_patient(cls.center_b, "Patient B1")
+        cls.patient_a1 = cls.create_patient(cls.center_a, "Patient", "A1")
+        cls.patient_a2 = cls.create_patient(cls.center_a, "Patient", "A2")
+        cls.patient_b1 = cls.create_patient(cls.center_b, "Patient", "B1")
 
     @classmethod
     def create_user(
@@ -46,10 +46,11 @@ class PatientListTests(TestCase):
         )
 
     @classmethod
-    def create_patient(cls, center: HealthCenter, full_name: str):
+    def create_patient(cls, center: HealthCenter, first_name: str, last_name: str):
         return create_patient(
             health_center=center,
-            full_name=full_name,
+            first_name=first_name,
+            last_name=last_name,
             date_of_birth=date(1990, 1, 1),
             email="patient@example.com",
         )

@@ -40,13 +40,15 @@ class PatientApiTests(TestCase):
         )
         cls.patient_a = create_patient(
             health_center=cls.center_a,
-            full_name="Patient A",
+            first_name="Patient",
+            last_name="A",
             date_of_birth=date(1990, 1, 1),
             email="a@example.com",
         )
         cls.patient_b = create_patient(
             health_center=cls.center_b,
-            full_name="Patient B",
+            first_name="Patient",
+            last_name="B",
             date_of_birth=date(1991, 2, 2),
             contact_number="09170000000",
         )
@@ -72,7 +74,8 @@ class PatientApiTests(TestCase):
     @staticmethod
     def payload(**overrides) -> dict[str, str]:
         data = {
-            "full_name": "New Patient",
+            "first_name": "New",
+            "last_name": "Patient",
             "date_of_birth": "1995-05-05",
             "contact_number": "09171234567",
         }
@@ -114,6 +117,7 @@ class PatientApiTests(TestCase):
         self.assertEqual(set(response.data), {"count", "next", "previous", "results"})
         row = response.data["results"][0]
         self.assertEqual(row["patient_number"], "00001")
+        self.assertEqual(row["full_name"], "Patient A")
         self.assertEqual(row["health_center"], {"id": self.center_a.pk, "name": "Center A"})
         self.assertEqual(
             set(row),
@@ -121,10 +125,21 @@ class PatientApiTests(TestCase):
                 "id",
                 "patient_number",
                 "full_name",
+                "first_name",
+                "middle_name",
+                "last_name",
+                "suffix",
                 "date_of_birth",
+                "sex",
                 "contact_number",
                 "email",
+                "address_line",
+                "purok_sitio",
+                "barangay",
+                "emergency_contact_name",
+                "emergency_contact_phone",
                 "is_active",
+                "deactivated_at",
                 "health_center",
                 "created_at",
                 "updated_at",
@@ -135,7 +150,8 @@ class PatientApiTests(TestCase):
         for index in range(25):
             create_patient(
                 health_center=self.center_a,
-                full_name=f"Bulk Patient {index}",
+                first_name="Bulk",
+                last_name=f"Patient {index}",
                 date_of_birth=date(2000, 1, 1),
                 contact_number="09171112222",
             )
@@ -181,6 +197,34 @@ class PatientApiTests(TestCase):
                 self.assertEqual(response.status_code, status.HTTP_201_CREATED)
                 self.assertEqual(response.data["health_center"]["id"], self.center_a.pk)
 
+    def test_create_saves_all_fields(self) -> None:
+        response = self.client_for(self.nurse_a).post(
+            self.list_url(),
+            self.payload(
+                middle_name="Santos",
+                suffix="Jr.",
+                sex="female",
+                address_line="12 Rizal St",
+                purok_sitio="Purok 3",
+                barangay="Barangay A",
+                emergency_contact_name="Maria Patient",
+                emergency_contact_phone="09170000001",
+            ),
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["full_name"], "New Santos Patient Jr.")
+        self.assertEqual(response.data["sex"], "female")
+        self.assertEqual(response.data["purok_sitio"], "Purok 3")
+        self.assertEqual(response.data["emergency_contact_phone"], "09170000001")
+
+    def test_create_rejects_invalid_sex(self) -> None:
+        response = self.client_for(self.nurse_a).post(
+            self.list_url(), self.payload(sex="other"), format="json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("sex", response.data)
+
     def test_create_numbers_are_sequential(self) -> None:
         client = self.client_for(self.nurse_a)
         first = client.post(self.list_url(), self.payload(), format="json")
@@ -210,12 +254,23 @@ class PatientApiTests(TestCase):
         self.assertEqual(response.data["health_center"]["id"], self.center_a.pk)
         self.assertEqual(response.data["patient_number"], "00002")
 
-    def test_create_requires_name_and_birth_date(self) -> None:
+    def test_create_requires_names_and_birth_date(self) -> None:
         response = self.client_for(self.nurse_a).post(
             self.list_url(), {"contact_number": "09171234567"}, format="json"
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(set(response.data), {"full_name", "date_of_birth"})
+        self.assertEqual(
+            set(response.data), {"first_name", "last_name", "date_of_birth"}
+        )
+
+    def test_create_rejects_blank_names(self) -> None:
+        response = self.client_for(self.nurse_a).post(
+            self.list_url(),
+            self.payload(first_name="   ", last_name=""),
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(set(response.data), {"first_name", "last_name"})
 
     def test_create_requires_a_contact_method(self) -> None:
         response = self.client_for(self.nurse_a).post(
@@ -245,11 +300,12 @@ class PatientApiTests(TestCase):
     def test_nurse_can_patch_own_center(self) -> None:
         response = self.client_for(self.nurse_a).patch(
             self.detail_url(self.patient_a),
-            {"full_name": "Renamed Patient"},
+            {"first_name": "Renamed"},
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["full_name"], "Renamed Patient")
+        self.assertEqual(response.data["first_name"], "Renamed")
+        self.assertEqual(response.data["full_name"], "Renamed A")
         self.assertEqual(response.data["patient_number"], "00001")
 
     def test_patch_cannot_change_number_or_center(self) -> None:
@@ -278,19 +334,19 @@ class PatientApiTests(TestCase):
 
     def test_bhw_cannot_patch(self) -> None:
         response = self.client_for(self.bhw_a).patch(
-            self.detail_url(self.patient_a), {"full_name": "X"}, format="json"
+            self.detail_url(self.patient_a), {"first_name": "X"}, format="json"
         )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_system_admin_cannot_patch(self) -> None:
         response = self.client_for(self.sysadmin).patch(
-            self.detail_url(self.patient_a), {"full_name": "X"}, format="json"
+            self.detail_url(self.patient_a), {"first_name": "X"}, format="json"
         )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_patch_other_center_not_found(self) -> None:
         response = self.client_for(self.nurse_a).patch(
-            self.detail_url(self.patient_b), {"full_name": "X"}, format="json"
+            self.detail_url(self.patient_b), {"first_name": "X"}, format="json"
         )
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
@@ -308,6 +364,7 @@ class PatientApiTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.patient_a.refresh_from_db()
         self.assertFalse(self.patient_a.is_active)
+        self.assertIsNotNone(self.patient_a.deactivated_at)
         self.assertEqual(client.get(self.list_url()).data["results"], [])
         included = client.get(self.list_url(), {"include_inactive": "true"})
         self.assertEqual(
@@ -316,6 +373,7 @@ class PatientApiTests(TestCase):
         detail = client.get(self.detail_url(self.patient_a))
         self.assertEqual(detail.status_code, status.HTTP_200_OK)
         self.assertFalse(detail.data["is_active"])
+        self.assertIsNotNone(detail.data["deactivated_at"])
 
     def test_deactivated_number_not_reused(self) -> None:
         client = self.client_for(self.nurse_a)

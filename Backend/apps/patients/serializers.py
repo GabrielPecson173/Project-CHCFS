@@ -6,9 +6,26 @@ from apps.patients.models import Patient
 
 CONTACT_REQUIRED_MESSAGE = "Provide a contact number or an email address."
 
+WRITABLE_FIELDS = [
+    "first_name",
+    "middle_name",
+    "last_name",
+    "suffix",
+    "date_of_birth",
+    "sex",
+    "contact_number",
+    "email",
+    "address_line",
+    "purok_sitio",
+    "barangay",
+    "emergency_contact_name",
+    "emergency_contact_phone",
+]
+
 
 class PatientSerializer(serializers.ModelSerializer):
     patient_number = serializers.CharField(read_only=True)
+    full_name = serializers.CharField(read_only=True)
     health_center = HealthCenterSummarySerializer(read_only=True)
 
     class Meta:
@@ -17,10 +34,9 @@ class PatientSerializer(serializers.ModelSerializer):
             "id",
             "patient_number",
             "full_name",
-            "date_of_birth",
-            "contact_number",
-            "email",
+            *WRITABLE_FIELDS,
             "is_active",
+            "deactivated_at",
             "health_center",
             "created_at",
             "updated_at",
@@ -31,24 +47,15 @@ class PatientSerializer(serializers.ModelSerializer):
 class PatientWriteSerializer(serializers.ModelSerializer):
     class Meta:
         model = Patient
-        fields = ["full_name", "date_of_birth", "contact_number", "email"]
-
-    def validate_full_name(self, value: str) -> str:
-        value = value.strip()
-        if not value:
-            raise serializers.ValidationError("Full name is required.")
-        return value
+        fields = WRITABLE_FIELDS
 
     def validate_date_of_birth(self, value):
         if value > timezone.localdate():
             raise serializers.ValidationError("Date of birth cannot be in the future.")
         return value
 
-    def validate_contact_number(self, value: str) -> str:
-        return value.strip()
-
     def validate_email(self, value: str) -> str:
-        return value.strip().lower()
+        return value.lower()
 
     def validate(self, attrs: dict) -> dict:
         current = self.instance

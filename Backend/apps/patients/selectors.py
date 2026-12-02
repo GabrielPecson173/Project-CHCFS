@@ -1,3 +1,5 @@
+from datetime import date
+
 from django.contrib.auth.models import AnonymousUser
 from django.db.models import Q, QuerySet
 
@@ -8,6 +10,26 @@ from apps.patients.models import Patient
 SEARCH_MAX_LENGTH = 100
 # Patient.number is a 32-bit integer column. Longer digit strings cannot match.
 NUMBER_MAX_DIGITS = 9
+
+NAME_FIELDS = ("first_name", "middle_name", "last_name", "suffix")
+
+
+def _name_condition(term: str) -> Q:
+    """Every word must match at least one name field."""
+    condition = Q()
+    for word in term.split():
+        word_condition = Q()
+        for field in NAME_FIELDS:
+            word_condition |= Q(**{f"{field}__icontains": word})
+        condition &= word_condition
+    return condition
+
+
+def _parse_date(term: str) -> date | None:
+    try:
+        return date.fromisoformat(term)
+    except ValueError:
+        return None
 
 
 def patient_list(
@@ -25,11 +47,14 @@ def patient_list(
     term = search.strip()[:SEARCH_MAX_LENGTH]
     if term:
         condition = (
-            Q(full_name__icontains=term)
+            _name_condition(term)
             | Q(contact_number__icontains=term)
             | Q(email__icontains=term)
         )
         if term.isascii() and term.isdigit() and len(term) <= NUMBER_MAX_DIGITS:
             condition |= Q(number=int(term))
+        birthday = _parse_date(term)
+        if birthday is not None:
+            condition |= Q(date_of_birth=birthday)
         queryset = queryset.filter(condition)
     return queryset

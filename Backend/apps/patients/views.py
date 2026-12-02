@@ -1,9 +1,12 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import QuerySet
+from django.utils import timezone
 from rest_framework import generics, serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from apps.audit.models import AuditLog
+from apps.audit.services import record
 from apps.patients.models import Patient
 from apps.patients.permissions import PatientPermission
 from apps.patients.selectors import patient_list
@@ -37,6 +40,12 @@ class PatientListCreateView(generics.ListCreateAPIView):
             )
         except DjangoValidationError as error:
             raise serializers.ValidationError(error.message_dict) from error
+        record(
+            request=request,
+            action=AuditLog.Action.CREATE,
+            target=patient,
+            changed_fields=serializer.validated_data.keys(),
+        )
         return Response(PatientSerializer(patient).data, status=status.HTTP_201_CREATED)
 
 
@@ -48,13 +57,38 @@ class PatientDetailView(generics.RetrieveUpdateDestroyAPIView):
     def get_queryset(self) -> QuerySet[Patient]:
         return patient_list(self.request.user, include_inactive=True)
 
+    def retrieve(self, request: Request, *args, **kwargs) -> Response:
+        patient = self.get_object()
+        record(request=request, action=AuditLog.Action.READ, target=patient)
+        return Response(PatientSerializer(patient).data)
+
     def update(self, request: Request, *args, **kwargs) -> Response:
         patient = self.get_object()
         serializer = PatientWriteSerializer(patient, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
+        changed = [
+            name
+            for name, value in serializer.validated_data.items()
+            if getattr(patient, name) != value
+        ]
         serializer.save()
+        if changed:
+            record(
+                request=request,
+                action=AuditLog.Action.UPDATE,
+                target=patient,
+                changed_fields=changed,
+            )
         return Response(PatientSerializer(patient).data)
 
     def perform_destroy(self, instance: Patient) -> None:
+        if not instance.is_active:
+            return
         instance.is_active = False
-        instance.save(update_fields=["is_active", "updated_at"])
+        instance.deactivated_at = timezone.now()
+        instance.save(update_fields=["is_active", "deactivated_at", "updated_at"])
+        record(
+            request=self.request,
+            action=AuditLog.Action.DEACTIVATE,
+            target=instance,
+        )

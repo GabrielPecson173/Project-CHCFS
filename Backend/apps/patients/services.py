@@ -22,18 +22,30 @@ def _issue_number(health_center: HealthCenter) -> int:
 def create_patient(
     *,
     health_center: HealthCenter,
-    full_name: str,
+    first_name: str,
+    last_name: str,
     date_of_birth: date,
+    middle_name: str = "",
+    suffix: str = "",
+    sex: str = "",
     contact_number: str = "",
     email: str = "",
+    address_line: str = "",
+    purok_sitio: str = "",
+    barangay: str = "",
+    emergency_contact_name: str = "",
+    emergency_contact_phone: str = "",
 ) -> Patient:
-    full_name = full_name.strip()
+    first_name = first_name.strip()
+    last_name = last_name.strip()
     contact_number = contact_number.strip()
     email = email.strip().lower()
 
     errors: dict[str, str] = {}
-    if not full_name:
-        errors["full_name"] = "Full name is required."
+    if not first_name:
+        errors["first_name"] = "First name is required."
+    if not last_name:
+        errors["last_name"] = "Last name is required."
     if date_of_birth > timezone.localdate():
         errors["date_of_birth"] = "Date of birth cannot be in the future."
     if not contact_number and not email:
@@ -46,10 +58,19 @@ def create_patient(
     patient = Patient(
         health_center=health_center,
         number=_issue_number(health_center),
-        full_name=full_name,
+        first_name=first_name,
+        middle_name=middle_name.strip(),
+        last_name=last_name,
+        suffix=suffix.strip(),
         date_of_birth=date_of_birth,
+        sex=sex,
         contact_number=contact_number,
         email=email,
+        address_line=address_line.strip(),
+        purok_sitio=purok_sitio.strip(),
+        barangay=barangay.strip(),
+        emergency_contact_name=emergency_contact_name.strip(),
+        emergency_contact_phone=emergency_contact_phone.strip(),
     )
     patient.full_clean(validate_unique=False, validate_constraints=False)
     patient.save()

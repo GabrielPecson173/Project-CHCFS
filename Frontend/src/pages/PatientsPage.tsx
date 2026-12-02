@@ -58,14 +58,14 @@ export function PatientsPage() {
       <Group align="flex-end">
         <TextInput
           label="Search"
-          placeholder="Name, number, phone, or email"
+          placeholder="Name, number, birth date (YYYY-MM-DD), phone, or email"
           value={search}
           onChange={(event) => {
             setSearch(event.currentTarget.value)
             setPage(1)
           }}
           maxLength={100}
-          w={{ base: '100%', sm: 320 }}
+          w={{ base: '100%', sm: 420 }}
         />
         <Switch
           label="Show inactive"
