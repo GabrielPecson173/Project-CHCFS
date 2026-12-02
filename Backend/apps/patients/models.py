@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 
@@ -24,6 +25,15 @@ class Patient(models.Model):
         "health_centers.HealthCenter",
         on_delete=models.PROTECT,
         related_name="patients",
+    )
+    # One BHW per patient. BHW users only see patients assigned to them.
+    # Role + same-center rules are enforced in PatientWriteSerializer.
+    assigned_bhw = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assigned_patients",
     )
     number = models.PositiveIntegerField(editable=False)
     first_name = models.CharField(max_length=100)

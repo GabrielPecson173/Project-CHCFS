@@ -7,6 +7,7 @@ from rest_framework.test import APIClient
 
 from apps.accounts.models import User
 from apps.health_centers.models import HealthCenter
+from apps.patients.models import Patient
 from apps.patients.services import create_patient
 
 
@@ -52,6 +53,9 @@ class PatientApiTests(TestCase):
             date_of_birth=date(1991, 2, 2),
             contact_number="09170000000",
         )
+        # BHW only sees assigned patients.
+        Patient.objects.filter(pk=cls.patient_a.pk).update(assigned_bhw=cls.bhw_a)
+        cls.patient_a.refresh_from_db()
 
     @classmethod
     def create_user(
@@ -138,6 +142,7 @@ class PatientApiTests(TestCase):
                 "barangay",
                 "emergency_contact_name",
                 "emergency_contact_phone",
+                "assigned_bhw",
                 "is_active",
                 "deactivated_at",
                 "health_center",

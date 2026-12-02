@@ -1,10 +1,12 @@
 from django.utils import timezone
 from rest_framework import serializers
 
+from apps.accounts.models import User
 from apps.accounts.serializers import HealthCenterSummarySerializer
 from apps.patients.models import Patient
 
 CONTACT_REQUIRED_MESSAGE = "Provide a contact number or an email address."
+BHW_WRONG_CENTER_MESSAGE = "BHW belongs to a different health center."
 
 WRITABLE_FIELDS = [
     "first_name",
@@ -20,6 +22,7 @@ WRITABLE_FIELDS = [
     "barangay",
     "emergency_contact_name",
     "emergency_contact_phone",
+    "assigned_bhw",
 ]
 
 
@@ -45,6 +48,13 @@ class PatientSerializer(serializers.ModelSerializer):
 
 
 class PatientWriteSerializer(serializers.ModelSerializer):
+    # Only active BHW accounts are valid choices. Anything else -> 400.
+    assigned_bhw = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.filter(role=User.Role.BHW, is_active=True),
+        required=False,
+        allow_null=True,
+    )
+
     class Meta:
         model = Patient
         fields = WRITABLE_FIELDS
@@ -70,4 +80,16 @@ class PatientWriteSerializer(serializers.ModelSerializer):
                     "email": CONTACT_REQUIRED_MESSAGE,
                 }
             )
+
+        bhw = attrs.get("assigned_bhw")
+        if bhw is not None:
+            center_id = (
+                current.health_center_id
+                if current
+                else self.context.get("health_center_id")
+            )
+            if bhw.health_center_id != center_id:
+                raise serializers.ValidationError(
+                    {"assigned_bhw": BHW_WRONG_CENTER_MESSAGE}
+                )
         return attrs

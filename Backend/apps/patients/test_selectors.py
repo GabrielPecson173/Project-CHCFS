@@ -5,6 +5,7 @@ from django.test import TestCase
 
 from apps.accounts.models import User
 from apps.health_centers.models import HealthCenter
+from apps.patients.models import Patient
 from apps.patients.selectors import patient_list
 from apps.patients.services import create_patient
 
@@ -32,6 +33,10 @@ class PatientListTests(TestCase):
         cls.patient_a1 = cls.create_patient(cls.center_a, "Patient", "A1")
         cls.patient_a2 = cls.create_patient(cls.center_a, "Patient", "A2")
         cls.patient_b1 = cls.create_patient(cls.center_b, "Patient", "B1")
+        cls.patient_b2 = cls.create_patient(cls.center_b, "Patient", "B2")
+        # BHW only sees patients assigned to them. b2 stays unassigned.
+        Patient.objects.filter(pk=cls.patient_b1.pk).update(assigned_bhw=cls.bhw_b)
+        cls.patient_b1.refresh_from_db()
 
     @classmethod
     def create_user(
@@ -59,12 +64,14 @@ class PatientListTests(TestCase):
         self.assertEqual(
             set(patient_list(self.nurse_a)), {self.patient_a1, self.patient_a2}
         )
+
+    def test_bhw_sees_assigned_patients_only(self) -> None:
         self.assertEqual(set(patient_list(self.bhw_b)), {self.patient_b1})
 
     def test_system_admin_sees_all(self) -> None:
         self.assertEqual(
             set(patient_list(self.sysadmin)),
-            {self.patient_a1, self.patient_a2, self.patient_b1},
+            {self.patient_a1, self.patient_a2, self.patient_b1, self.patient_b2},
         )
 
     def test_anonymous_sees_nothing(self) -> None:

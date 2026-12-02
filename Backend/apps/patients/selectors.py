@@ -32,6 +32,15 @@ def _parse_date(term: str) -> date | None:
         return None
 
 
+def _scope_to_assigned_bhw(
+    queryset: QuerySet[Patient], user: User | AnonymousUser
+) -> QuerySet[Patient]:
+    """BHW users only see patients assigned to them. Other roles unchanged."""
+    if getattr(user, "role", None) == User.Role.BHW:
+        return queryset.filter(assigned_bhw=user)
+    return queryset
+
+
 def patient_list(
     user: User | AnonymousUser,
     *,
@@ -41,6 +50,7 @@ def patient_list(
     queryset = scope_to_health_center(
         Patient.objects.select_related("health_center"), user
     )
+    queryset = _scope_to_assigned_bhw(queryset, user)
     if not include_inactive:
         queryset = queryset.filter(is_active=True)
 

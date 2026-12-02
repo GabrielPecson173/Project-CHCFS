@@ -32,14 +32,19 @@ class PatientListCreateView(generics.ListCreateAPIView):
             raise serializers.ValidationError(
                 "Your account has no health center assigned."
             )
-        serializer = PatientWriteSerializer(data=request.data)
+        serializer = PatientWriteSerializer(
+            data=request.data, context={"health_center_id": health_center.pk}
+        )
         serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        assigned_bhw = data.pop("assigned_bhw", None)
         try:
-            patient = create_patient(
-                health_center=health_center, **serializer.validated_data
-            )
+            patient = create_patient(health_center=health_center, **data)
         except DjangoValidationError as error:
             raise serializers.ValidationError(error.message_dict) from error
+        if assigned_bhw is not None:
+            patient.assigned_bhw = assigned_bhw
+            patient.save(update_fields=["assigned_bhw", "updated_at"])
         record(
             request=request,
             action=AuditLog.Action.CREATE,
