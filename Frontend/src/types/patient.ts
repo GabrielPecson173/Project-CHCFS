@@ -25,6 +25,8 @@ export interface Patient {
   barangay: string
   emergency_contact_name: string
   emergency_contact_phone: string
+  /** User id of the assigned BHW. Null when unassigned. */
+  assigned_bhw: number | null
   is_active: boolean
   /** ISO datetime. Null while active. */
   deactivated_at: string | null
@@ -48,6 +50,8 @@ export interface PatientWrite {
   barangay?: string
   emergency_contact_name?: string
   emergency_contact_phone?: string
+  /** Same-center active BHW user id, or null to unassign. */
+  assigned_bhw?: number | null
 }
 
 export type PatientUpdate = Partial<PatientWrite>

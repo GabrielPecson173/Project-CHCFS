@@ -1,5 +1,6 @@
 import {
   Alert,
+  Anchor,
   Badge,
   Button,
   Group,
@@ -15,6 +16,7 @@ import {
 import { useDebouncedValue } from '@mantine/hooks'
 import dayjs from 'dayjs'
 import { useState } from 'react'
+import { Link } from 'react-router'
 
 import { DeactivatePatientModal } from '../features/patients/DeactivatePatientModal'
 import { PatientFormModal } from '../features/patients/PatientFormModal'
@@ -116,7 +118,11 @@ export function PatientsPage() {
                 {data.results.map((patient) => (
                   <Table.Tr key={patient.id}>
                     <Table.Td>{patient.patient_number}</Table.Td>
-                    <Table.Td>{patient.full_name}</Table.Td>
+                    <Table.Td>
+                      <Anchor component={Link} to={`/patients/${patient.id}`}>
+                        {patient.full_name}
+                      </Anchor>
+                    </Table.Td>
                     <Table.Td>{dayjs(patient.date_of_birth).format('DD MMM YYYY')}</Table.Td>
                     <Table.Td>{patient.contact_number || patient.email}</Table.Td>
                     {showCenter && <Table.Td>{patient.health_center.name}</Table.Td>}

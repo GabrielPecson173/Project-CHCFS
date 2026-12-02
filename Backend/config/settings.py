@@ -38,6 +38,7 @@ INSTALLED_APPS = [
     "django_filters",
     "apps.health_centers",
     "apps.patients",
+    "apps.appointments",
     "apps.accounts",
     "apps.audit",
 ]

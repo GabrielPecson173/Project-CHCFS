@@ -5,6 +5,7 @@ import { GuestOnly, RequireAuth } from './guards'
 import { LoginPage } from '../pages/LoginPage'
 import { DashboardPage } from '../pages/DashboardPage'
 import { PatientsPage } from '../pages/PatientsPage'
+import { PatientDetailPage } from '../pages/PatientDetailPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
 
 export const router = createBrowserRouter([
@@ -20,6 +21,7 @@ export const router = createBrowserRouter([
         children: [
           { index: true, Component: DashboardPage },
           { path: 'patients', Component: PatientsPage },
+          { path: 'patients/:patientId', Component: PatientDetailPage },
         ],
       },
     ],
