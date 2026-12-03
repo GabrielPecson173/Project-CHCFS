@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "apps.health_centers",
     "apps.patients",
     "apps.appointments",
+    "apps.follow_ups",
     "apps.accounts",
     "apps.audit",
 ]
@@ -157,7 +158,7 @@ REST_FRAMEWORK = {
 # Internationalization
 
 LANGUAGE_CODE = "en-us"
-TIME_ZONE = "UTC"
+TIME_ZONE = "Asia/Manila"
 USE_I18N = True
 USE_TZ = True
 
