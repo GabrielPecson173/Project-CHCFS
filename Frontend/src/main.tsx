@@ -24,7 +24,7 @@ createRoot(root).render(
   <StrictMode>
     <Provider store={store}>
       <QueryClientProvider client={queryClient}>
-        <MantineProvider theme={theme} defaultColorScheme="auto">
+        <MantineProvider theme={theme} forceColorScheme="light">
           <Notifications />
           <RouterProvider router={router} />
         </MantineProvider>

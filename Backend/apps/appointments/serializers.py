@@ -12,7 +12,7 @@ from apps.accounts.models import User
 from apps.accounts.selectors import user_list
 from apps.accounts.serializers import HealthCenterSummarySerializer
 from apps.appointments.models import Appointment, AppointmentType
-from apps.appointments.selectors import appointment_type_list
+from apps.appointments.selectors import ORDERINGS, appointment_type_list
 from apps.patients.models import Patient
 from apps.patients.selectors import patient_list
 
@@ -121,15 +121,29 @@ class AppointmentSerializer(serializers.ModelSerializer):
 class AppointmentFilterSerializer(serializers.Serializer):
     """Query params for the appointment list."""
 
-    status = serializers.ChoiceField(
-        choices=Appointment.Status.choices, required=False
-    )
+    # Comma separated for multi-select.
+    status = serializers.CharField(required=False)
+    appointment_type = serializers.CharField(required=False)
     patient = serializers.IntegerField(min_value=1, required=False)
-    appointment_type = serializers.IntegerField(min_value=1, required=False)
     assigned_staff = serializers.IntegerField(min_value=1, required=False)
     date_from = serializers.DateField(required=False)
     date_to = serializers.DateField(required=False)
     search = serializers.CharField(required=False, allow_blank=True)
+    ordering = serializers.ChoiceField(
+        choices=list(ORDERINGS), default="-scheduled_at"
+    )
+
+    def validate_status(self, value: str) -> list[str]:
+        statuses = value.split(",")
+        if not set(statuses) <= set(Appointment.Status.values):
+            raise serializers.ValidationError("Invalid status.")
+        return statuses
+
+    def validate_appointment_type(self, value: str) -> list[int]:
+        ids = value.split(",")
+        if not all(item.isascii() and item.isdigit() for item in ids):
+            raise serializers.ValidationError("Invalid appointment type.")
+        return [int(item) for item in ids]
 
     def validate(self, attrs: dict) -> dict:
         start, end = attrs.get("date_from"), attrs.get("date_to")
@@ -140,11 +154,13 @@ class AppointmentFilterSerializer(serializers.Serializer):
         return attrs
 
     def to_selector_kwargs(self) -> dict:
-        id_params = {"patient", "appointment_type", "assigned_staff"}
-        return {
-            f"{key}_id" if key in id_params else key: value
-            for key, value in self.validated_data.items()
+        names = {
+            "status": "statuses",
+            "appointment_type": "appointment_type_ids",
+            "patient": "patient_id",
+            "assigned_staff": "assigned_staff_id",
         }
+        return {names.get(key, key): value for key, value in self.validated_data.items()}
 
 
 # --- Write ---------------------------------------------------------------

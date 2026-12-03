@@ -142,10 +142,40 @@ class AppointmentReadApiTests(AppointmentApiTestCase):
             self.result_ids(patient=self.patient_a.pk), {self.appointment_a.pk}
         )
 
+    def test_multi_value_filters(self) -> None:
+        self.login(self.nurse_a)
+        both = {self.appointment_a.pk, self.appointment_unassigned.pk}
+        self.assertEqual(self.result_ids(status="scheduled,confirmed"), both)
+        self.assertEqual(self.result_ids(appointment_type=str(self.type_a.pk)), both)
+        self.assertEqual(self.result_ids(status="cancelled"), set())
+
+    def test_ordering(self) -> None:
+        Appointment.objects.filter(pk=self.appointment_a.pk).update(
+            scheduled_at=timezone.now() + timedelta(days=30)
+        )
+        self.login(self.nurse_a)
+        later, sooner = self.appointment_a.pk, self.appointment_unassigned.pk
+        cases = {
+            "": [later, sooner],
+            "scheduled_at": [sooner, later],
+            # Juana before Maria.
+            "patient": [sooner, later],
+            "-patient": [later, sooner],
+        }
+        for ordering, expected in cases.items():
+            with self.subTest(ordering=ordering):
+                params = {"ordering": ordering} if ordering else {}
+                response = self.client.get(self.url("list"), params)
+                self.assertEqual(
+                    [row["id"] for row in response.data["results"]], expected
+                )
+
     def test_invalid_filters_rejected(self) -> None:
         self.login(self.nurse_a)
         for params in (
             {"status": "bogus"},
+            {"appointment_type": "x"},
+            {"ordering": "notes"},
             {"date_from": "bad"},
             {"date_from": "2030-02-01", "date_to": "2030-01-01"},
         ):
@@ -242,6 +272,14 @@ class AppointmentWriteApiTests(AppointmentApiTestCase):
         self.assert_audit(AuditLog.Action.UPDATE, self.appointment_a, ["status"])
         new = Appointment.objects.get(pk=response.data["id"])
         self.assert_audit(AuditLog.Action.CREATE, new, ["scheduled_at"])
+        self.assertEqual(new.status, Status.SCHEDULED)
+        self.assertEqual(
+            self.result_ids(),
+            {self.appointment_a.pk, new.pk, self.appointment_unassigned.pk},
+        )
+        self.assertEqual(
+            self.result_ids(status=Status.RESCHEDULED), {self.appointment_a.pk}
+        )
 
 
 class AppointmentTypeApiTests(AppointmentApiTestCase):

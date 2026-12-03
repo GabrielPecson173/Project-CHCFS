@@ -2,6 +2,7 @@ from datetime import date
 
 from django.contrib.auth.models import AnonymousUser
 from django.db.models import Q, QuerySet
+from django.db.models.functions import Lower
 
 from apps.accounts.models import User
 from apps.accounts.selectors import scope_to_health_center
@@ -17,6 +18,27 @@ PATIENT_NAME_FIELDS = (
     "patient__last_name",
     "patient__suffix",
 )
+
+
+# Public sort keys. Each ends with "id" so pagination is stable.
+ORDERINGS = {
+    "scheduled_at": ("scheduled_at", "id"),
+    "-scheduled_at": ("-scheduled_at", "-id"),
+    "created_at": ("created_at", "id"),
+    "-created_at": ("-created_at", "-id"),
+    "patient": (
+        Lower("patient__first_name").asc(),
+        Lower("patient__last_name").asc(),
+        "-scheduled_at",
+        "-id",
+    ),
+    "-patient": (
+        Lower("patient__first_name").desc(),
+        Lower("patient__last_name").desc(),
+        "-scheduled_at",
+        "-id",
+    ),
+}
 
 
 def _patient_name_condition(term: str) -> Q:
@@ -62,6 +84,9 @@ def appointment_list(
     date_from: date | None = None,
     date_to: date | None = None,
     search: str = "",
+    statuses: list[str] | None = None,
+    appointment_type_ids: list[int] | None = None,
+    ordering: str = "",
 ) -> QuerySet[Appointment]:
     queryset = scope_to_health_center(
         Appointment.objects.select_related(
@@ -76,6 +101,10 @@ def appointment_list(
 
     if status:
         queryset = queryset.filter(status=status)
+    if statuses:
+        queryset = queryset.filter(status__in=statuses)
+    if appointment_type_ids:
+        queryset = queryset.filter(appointment_type_id__in=appointment_type_ids)
     if patient_id is not None:
         queryset = queryset.filter(patient_id=patient_id)
     if appointment_type_id is not None:
@@ -94,4 +123,6 @@ def appointment_list(
         if term.isascii() and term.isdigit() and len(term) <= NUMBER_MAX_DIGITS:
             condition |= Q(patient__number=int(term))
         queryset = queryset.filter(condition)
+    if ordering:
+        queryset = queryset.order_by(*ORDERINGS[ordering])
     return queryset
