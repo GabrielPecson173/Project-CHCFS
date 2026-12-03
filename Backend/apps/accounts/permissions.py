@@ -27,3 +27,15 @@ class IsNurseMidwife(HasRole):
 
 class IsBHW(HasRole):
     allowed_roles = frozenset({User.Role.BHW})
+
+
+class CanListStaff(HasRole):
+    """Pickers for assignment. BHW cannot browse staff."""
+
+    allowed_roles = frozenset(
+        {
+            User.Role.SYSTEM_ADMIN,
+            User.Role.HEALTH_CENTER_ADMIN,
+            User.Role.NURSE_MIDWIFE,
+        }
+    )
