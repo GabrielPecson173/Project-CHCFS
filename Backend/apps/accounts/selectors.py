@@ -6,6 +6,7 @@ from apps.accounts.models import User
 SEARCH_MAX_LENGTH = 100
 
 STAFF_NAME_FIELDS = ("username", "first_name", "last_name")
+ACCOUNT_SEARCH_FIELDS = (*STAFF_NAME_FIELDS, "email")
 
 
 def scope_to_health_center(
@@ -26,6 +27,20 @@ def user_list(user: User | AnonymousUser) -> QuerySet[User]:
     return scope_to_health_center(User.objects.select_related("health_center"), user)
 
 
+def _search_words(
+    queryset: QuerySet[User],
+    term: str,
+    fields: tuple[str, ...],
+) -> QuerySet[User]:
+    """Every word must match at least one of the fields."""
+    for word in term.strip()[:SEARCH_MAX_LENGTH].split():
+        condition = Q()
+        for field in fields:
+            condition |= Q(**{f"{field}__icontains": word})
+        queryset = queryset.filter(condition)
+    return queryset
+
+
 def staff_list(
     user: User | AnonymousUser,
     *,
@@ -38,12 +53,25 @@ def staff_list(
     )
     if roles:
         queryset = queryset.filter(role__in=roles)
+    queryset = _search_words(queryset, search, STAFF_NAME_FIELDS)
+    return queryset.order_by("first_name", "last_name", "username", "id")
 
-    term = search.strip()[:SEARCH_MAX_LENGTH]
-    # Every word must match at least one name field.
-    for word in term.split():
-        condition = Q()
-        for field in STAFF_NAME_FIELDS:
-            condition |= Q(**{f"{field}__icontains": word})
-        queryset = queryset.filter(condition)
+
+def account_list(
+    user: User | AnonymousUser,
+    *,
+    roles: list[str] | None = None,
+    health_center: int | None = None,
+    is_active: bool | None = None,
+    search: str = "",
+) -> QuerySet[User]:
+    """Every account in the user's scope, inactive and system admins included."""
+    queryset = user_list(user)
+    if roles:
+        queryset = queryset.filter(role__in=roles)
+    if health_center is not None:
+        queryset = queryset.filter(health_center_id=health_center)
+    if is_active is not None:
+        queryset = queryset.filter(is_active=is_active)
+    queryset = _search_words(queryset, search, ACCOUNT_SEARCH_FIELDS)
     return queryset.order_by("first_name", "last_name", "username", "id")
