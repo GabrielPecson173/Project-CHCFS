@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.appointments.models import Appointment, AppointmentType
+from apps.follow_ups.services import create_missed_follow_up
 from apps.health_centers.models import HealthCenter
 from apps.patients.models import Patient
 
@@ -257,7 +258,13 @@ def update_appointment(
 
 
 @transaction.atomic
-def change_status(appointment: Appointment, *, status: str) -> Appointment:
+def change_status(
+    appointment: Appointment, *, status: str, changed_by: User | None = None
+) -> Appointment:
+    """Marking MISSED also creates a follow-up task if none exists.
+
+    The returned appointment has `created_follow_up`: the new task or None.
+    """
     locked = _lock(appointment)
     if status not in Status.values:
         raise ValidationError({"status": "Invalid status."})
@@ -272,6 +279,11 @@ def change_status(appointment: Appointment, *, status: str) -> Appointment:
         )
     locked.status = status
     locked.save(update_fields=["status", "updated_at"])
+    locked.created_follow_up = (
+        create_missed_follow_up(appointment=locked, created_by=changed_by)
+        if status == Status.MISSED
+        else None
+    )
     return locked
 
 

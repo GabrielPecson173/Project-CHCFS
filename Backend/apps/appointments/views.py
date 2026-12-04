@@ -177,13 +177,22 @@ class AppointmentStatusView(generics.GenericAPIView):
         appointment = self.get_object()
         data = validated(AppointmentStatusSerializer, self)
         with service_errors():
-            appointment = change_status(appointment, **data)
+            appointment = change_status(
+                appointment, **data, changed_by=request.user
+            )
         record(
             request=request,
             action=AuditLog.Action.UPDATE,
             target=appointment,
             changed_fields=["status"],
         )
+        if appointment.created_follow_up:
+            record(
+                request=request,
+                action=AuditLog.Action.CREATE,
+                target=appointment.created_follow_up,
+                changed_fields=["appointment", "assigned_to"],
+            )
         return Response(self.get_serializer(appointment).data)
 
 

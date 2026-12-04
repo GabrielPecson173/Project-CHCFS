@@ -9,10 +9,17 @@ import {
   createPatient,
   deactivatePatient,
   getPatient,
+  getPatientPreferences,
   listPatients,
   updatePatient,
+  updatePatientPreferences,
 } from '../../services/patients'
-import type { PatientListParams, PatientUpdate, PatientWrite } from '../../types/patient'
+import type {
+  PatientListParams,
+  PatientPreferenceUpdate,
+  PatientUpdate,
+  PatientWrite,
+} from '../../types/patient'
 
 export const patientKeys = {
   all: ['patients'] as const,
@@ -20,6 +27,7 @@ export const patientKeys = {
   list: (params: PatientListParams) => [...patientKeys.lists(), params] as const,
   details: () => [...patientKeys.all, 'detail'] as const,
   detail: (id: number) => [...patientKeys.details(), id] as const,
+  preferences: (id: number) => [...patientKeys.detail(id), 'preferences'] as const,
 }
 
 export function usePatients(params: PatientListParams = {}) {
@@ -59,5 +67,20 @@ export function useDeactivatePatient() {
   return useMutation({
     mutationFn: (id: number) => deactivatePatient(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: patientKeys.all }),
+  })
+}
+
+export function usePatientPreferences(id: number) {
+  return useQuery({
+    queryKey: patientKeys.preferences(id),
+    queryFn: ({ signal }) => getPatientPreferences(id, signal),
+  })
+}
+
+export function useUpdatePatientPreferences(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: PatientPreferenceUpdate) => updatePatientPreferences(id, payload),
+    onSuccess: (data) => queryClient.setQueryData(patientKeys.preferences(id), data),
   })
 }

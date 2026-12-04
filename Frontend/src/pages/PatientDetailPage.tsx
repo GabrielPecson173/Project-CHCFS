@@ -19,6 +19,7 @@ import { Link, useParams } from 'react-router'
 
 import { DeactivatePatientModal } from '../features/patients/DeactivatePatientModal'
 import { PatientFormModal } from '../features/patients/PatientFormModal'
+import { PatientPreferencesSection } from '../features/patients/PatientPreferencesSection'
 import { useAppSelector } from '../hooks/redux'
 import { selectUser } from '../features/auth/authSlice'
 import { getPatient } from '../services/patients'
@@ -158,6 +159,8 @@ export function PatientDetailPage() {
         <Field label="Email">{patient.email}</Field>
         <Field label="Address">{address}</Field>
       </Section>
+
+      <PatientPreferencesSection patientId={patient.id} canWrite={canWrite && patient.is_active} />
 
       <Section title="Emergency contact">
         <Field label="Name">{patient.emergency_contact_name}</Field>

@@ -7,6 +7,7 @@ import { useAppDispatch, useAppSelector } from '../hooks/redux'
 import { queryClient } from '../lib/queryClient'
 import { logout, selectUser } from '../features/auth/authSlice'
 import { ROLE_LABELS } from '../types/auth'
+import { canManageAccounts } from '../utils/permissions'
 
 export function AppLayout() {
   const [opened, { toggle, close }] = useDisclosure()
@@ -111,6 +112,15 @@ export function AppLayout() {
           active={pathname.startsWith('/follow-ups')}
           onClick={close}
         />
+        {canManageAccounts(user.role) && (
+          <NavLink
+            component={Link}
+            to="/accounts"
+            label="Accounts"
+            active={pathname.startsWith('/accounts')}
+            onClick={close}
+          />
+        )}
       </AppShell.Navbar>
 
       <AppShell.Main>

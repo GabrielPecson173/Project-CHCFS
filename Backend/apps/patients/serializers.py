@@ -3,7 +3,7 @@ from rest_framework import serializers
 
 from apps.accounts.models import User
 from apps.accounts.serializers import HealthCenterSummarySerializer
-from apps.patients.models import Patient
+from apps.patients.models import Patient, PatientPreference
 
 CONTACT_REQUIRED_MESSAGE = "Provide a contact number or an email address."
 BHW_WRONG_CENTER_MESSAGE = "BHW belongs to a different health center."
@@ -93,3 +93,31 @@ class PatientWriteSerializer(serializers.ModelSerializer):
                     {"assigned_bhw": BHW_WRONG_CENTER_MESSAGE}
                 )
         return attrs
+
+
+class PatientPreferenceSerializer(serializers.ModelSerializer):
+    consent_recorded_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PatientPreference
+        fields = [
+            "preferred_channel",
+            "language",
+            "consent_status",
+            "consent_recorded_at",
+            "consent_recorded_by_name",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+    def get_consent_recorded_by_name(self, obj: PatientPreference) -> str | None:
+        user = obj.consent_recorded_by
+        if user is None:
+            return None
+        return user.get_full_name() or user.username
+
+
+class PatientPreferenceWriteSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PatientPreference
+        fields = ["preferred_channel", "language", "consent_status"]

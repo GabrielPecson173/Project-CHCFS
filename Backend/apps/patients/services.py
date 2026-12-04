@@ -4,8 +4,9 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.health_centers.models import HealthCenter
-from apps.patients.models import Patient, PatientCounter
+from apps.patients.models import Patient, PatientCounter, PatientPreference
 
 
 def _issue_number(health_center: HealthCenter) -> int:
@@ -75,3 +76,55 @@ def create_patient(
     patient.full_clean(validate_unique=False, validate_constraints=False)
     patient.save()
     return patient
+
+
+@transaction.atomic
+def update_preferences(
+    *,
+    patient: Patient,
+    recorded_by: User,
+    preferred_channel: str | None = None,
+    language: str | None = None,
+    consent_status: str | None = None,
+) -> tuple[PatientPreference, list[str]]:
+    """Upsert preferences. Returns the row and the names of changed fields."""
+    if not patient.is_active:
+        raise ValidationError({"detail": "Patient is inactive."})
+
+    preference, _ = PatientPreference.objects.select_for_update().get_or_create(
+        patient=patient
+    )
+    updates = {
+        "preferred_channel": preferred_channel,
+        "language": language,
+        "consent_status": consent_status,
+    }
+    changed = [
+        name
+        for name, value in updates.items()
+        if value is not None and getattr(preference, name) != value
+    ]
+    for name in changed:
+        setattr(preference, name, updates[name])
+
+    if preference.consent_status == PatientPreference.Consent.GRANTED:
+        channel = preference.preferred_channel
+        if channel == PatientPreference.Channel.SMS and not patient.contact_number:
+            raise ValidationError(
+                {"preferred_channel": "Patient has no contact number for SMS."}
+            )
+        if channel == PatientPreference.Channel.EMAIL and not patient.email:
+            raise ValidationError(
+                {"preferred_channel": "Patient has no email address."}
+            )
+
+    if not changed:
+        return preference, changed
+
+    update_fields = [*changed, "updated_at"]
+    if "consent_status" in changed:
+        preference.consent_recorded_at = timezone.now()
+        preference.consent_recorded_by = recorded_by
+        update_fields += ["consent_recorded_at", "consent_recorded_by"]
+    preference.save(update_fields=update_fields)
+    return preference, changed

@@ -31,6 +31,11 @@ export function canResolveEscalations(role: Role | undefined): boolean {
   return role === 'health_center_admin'
 }
 
+/** System Admin only. Create, edit, deactivate accounts, reset passwords. */
+export function canManageAccounts(role: Role | undefined): boolean {
+  return role === 'system_admin'
+}
+
 /** BHW gets 403 on the staff list. */
 export function canListStaff(role: Role | undefined): boolean {
   return hasRole(role, STAFF_LIST_ROLES)

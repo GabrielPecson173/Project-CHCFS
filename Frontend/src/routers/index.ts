@@ -1,7 +1,7 @@
 import { createBrowserRouter } from 'react-router'
 
 import { AppLayout } from '../components/AppLayout'
-import { GuestOnly, RequireAuth } from './guards'
+import { GuestOnly, RequireAuth, RequireSystemAdmin } from './guards'
 import { LoginPage } from '../pages/LoginPage'
 import { DashboardPage } from '../pages/DashboardPage'
 import { PatientsPage } from '../pages/PatientsPage'
@@ -9,6 +9,7 @@ import { PatientDetailPage } from '../pages/PatientDetailPage'
 import { AppointmentsPage } from '../pages/AppointmentsPage'
 import { FollowUpsPage } from '../pages/FollowUpsPage'
 import { FollowUpDetailPage } from '../pages/FollowUpDetailPage'
+import { AccountsPage } from '../pages/AccountsPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
 
 export const router = createBrowserRouter([
@@ -28,6 +29,10 @@ export const router = createBrowserRouter([
           { path: 'appointments', Component: AppointmentsPage },
           { path: 'follow-ups', Component: FollowUpsPage },
           { path: 'follow-ups/:followUpId', Component: FollowUpDetailPage },
+          {
+            Component: RequireSystemAdmin,
+            children: [{ path: 'accounts', Component: AccountsPage }],
+          },
         ],
       },
     ],

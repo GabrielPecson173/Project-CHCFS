@@ -5,7 +5,7 @@ from django.db.models import Q, QuerySet
 
 from apps.accounts.models import User
 from apps.accounts.selectors import scope_to_health_center
-from apps.patients.models import Patient
+from apps.patients.models import Patient, PatientPreference
 
 SEARCH_MAX_LENGTH = 100
 # Patient.number is a 32-bit integer column. Longer digit strings cannot match.
@@ -68,3 +68,11 @@ def patient_list(
             condition |= Q(date_of_birth=birthday)
         queryset = queryset.filter(condition)
     return queryset
+
+
+def get_preference(patient: Patient) -> PatientPreference:
+    """Saved preference, or an unsaved default (consent pending)."""
+    try:
+        return patient.preference
+    except PatientPreference.DoesNotExist:
+        return PatientPreference(patient=patient)

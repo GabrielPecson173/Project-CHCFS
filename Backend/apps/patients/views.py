@@ -1,17 +1,24 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import QuerySet
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics, serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.audit.models import AuditLog
 from apps.audit.services import record
 from apps.patients.models import Patient
 from apps.patients.permissions import PatientPermission
-from apps.patients.selectors import patient_list
-from apps.patients.serializers import PatientSerializer, PatientWriteSerializer
-from apps.patients.services import create_patient
+from apps.patients.selectors import get_preference, patient_list
+from apps.patients.serializers import (
+    PatientPreferenceSerializer,
+    PatientPreferenceWriteSerializer,
+    PatientSerializer,
+    PatientWriteSerializer,
+)
+from apps.patients.services import create_patient, update_preferences
 
 
 class PatientListCreateView(generics.ListCreateAPIView):
@@ -97,3 +104,38 @@ class PatientDetailView(generics.RetrieveUpdateDestroyAPIView):
             action=AuditLog.Action.DEACTIVATE,
             target=instance,
         )
+
+
+class PatientPreferenceView(APIView):
+    permission_classes = [PatientPermission]
+    http_method_names = ["get", "patch", "head", "options"]
+
+    def get_patient(self, pk: int) -> Patient:
+        return get_object_or_404(
+            patient_list(self.request.user, include_inactive=True), pk=pk
+        )
+
+    def get(self, request: Request, pk: int) -> Response:
+        patient = self.get_patient(pk)
+        return Response(PatientPreferenceSerializer(get_preference(patient)).data)
+
+    def patch(self, request: Request, pk: int) -> Response:
+        patient = self.get_patient(pk)
+        serializer = PatientPreferenceWriteSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        try:
+            preference, changed = update_preferences(
+                patient=patient,
+                recorded_by=request.user,
+                **serializer.validated_data,
+            )
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(error.message_dict) from error
+        if changed:
+            record(
+                request=request,
+                action=AuditLog.Action.UPDATE,
+                target=patient,
+                changed_fields=changed,
+            )
+        return Response(PatientPreferenceSerializer(preference).data)

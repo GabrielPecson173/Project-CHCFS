@@ -27,6 +27,11 @@ export function StatusModal({ appointment, status, onClose }: Props) {
           Change {appointment.patient.full_name}'s {appointment.appointment_type.name}{' '}
           appointment to {label}?
         </Text>
+        {status === 'missed' && (
+          <Text c="dimmed" size="sm">
+            A follow-up task is added if none exists.
+          </Text>
+        )}
         <Group justify="flex-end">
           <Button disabled={change.isPending} onClick={onClose} variant="default">
             Back

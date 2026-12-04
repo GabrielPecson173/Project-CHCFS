@@ -3,6 +3,8 @@ import type { Paginated } from '../types/pagination'
 import type {
   Patient,
   PatientListParams,
+  PatientPreference,
+  PatientPreferenceUpdate,
   PatientUpdate,
   PatientWrite,
 } from '../types/patient'
@@ -41,4 +43,25 @@ export async function updatePatient(id: number, payload: PatientUpdate): Promise
 /** Soft delete. Backend sets is_active=false. */
 export async function deactivatePatient(id: number): Promise<void> {
   await api.delete(`/patients/${id}/`)
+}
+
+export async function getPatientPreferences(
+  id: number,
+  signal?: AbortSignal,
+): Promise<PatientPreference> {
+  const { data } = await api.get<PatientPreference>(`/patients/${id}/preferences/`, {
+    signal,
+  })
+  return data
+}
+
+export async function updatePatientPreferences(
+  id: number,
+  payload: PatientPreferenceUpdate,
+): Promise<PatientPreference> {
+  const { data } = await api.patch<PatientPreference>(
+    `/patients/${id}/preferences/`,
+    payload,
+  )
+  return data
 }

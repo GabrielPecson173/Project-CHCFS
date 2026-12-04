@@ -2,7 +2,8 @@ import { Button, Center, Loader, Stack, Text } from '@mantine/core'
 import { Navigate, Outlet, useLocation } from 'react-router'
 
 import { useAppDispatch, useAppSelector } from '../hooks/redux'
-import { fetchSession, selectAuthStatus } from '../features/auth/authSlice'
+import { fetchSession, selectAuthStatus, selectUser } from '../features/auth/authSlice'
+import { canManageAccounts } from '../utils/permissions'
 
 function SessionPending({ unavailable }: { unavailable: boolean }) {
   const dispatch = useAppDispatch()
@@ -30,6 +31,12 @@ export function RequireAuth() {
     return <Navigate to="/login" replace state={{ from: pathname + search + hash }} />
   }
   return <SessionPending unavailable={status === 'unavailable'} />
+}
+
+/** UI hint only. Backend enforces. Nest inside RequireAuth. */
+export function RequireSystemAdmin() {
+  const user = useAppSelector(selectUser)
+  return canManageAccounts(user?.role) ? <Outlet /> : <Navigate to="/" replace />
 }
 
 export function GuestOnly() {

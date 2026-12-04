@@ -78,3 +78,51 @@ class Patient(models.Model):
 
     def __str__(self) -> str:
         return f"{self.patient_number} {self.full_name}"
+
+
+class PatientPreference(models.Model):
+    """Communication preferences and consent. No row means consent is pending."""
+
+    class Channel(models.TextChoices):
+        SMS = "sms", "SMS"
+        EMAIL = "email", "Email"
+
+    class Language(models.TextChoices):
+        ENGLISH = "en", "English"
+        FILIPINO = "fil", "Filipino"
+
+    class Consent(models.TextChoices):
+        PENDING = "pending", "Pending"
+        GRANTED = "granted", "Granted"
+        DECLINED = "declined", "Declined"
+
+    patient = models.OneToOneField(
+        Patient,
+        on_delete=models.PROTECT,
+        related_name="preference",
+    )
+    preferred_channel = models.CharField(
+        max_length=10, choices=Channel, default=Channel.SMS
+    )
+    language = models.CharField(
+        max_length=5, choices=Language, default=Language.ENGLISH
+    )
+    consent_status = models.CharField(
+        max_length=10, choices=Consent, default=Consent.PENDING
+    )
+    consent_recorded_at = models.DateTimeField(null=True, blank=True)
+    consent_recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "patient_preferences"
+
+    def __str__(self) -> str:
+        return f"{self.patient_id}: {self.consent_status}"

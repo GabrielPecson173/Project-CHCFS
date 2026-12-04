@@ -23,6 +23,7 @@ import type {
   AppointmentTypeWrite,
   AppointmentUpdate,
 } from '../../types/appointment'
+import { followUpKeys } from '../followUps/queries'
 
 export const appointmentKeys = {
   all: ['appointments'] as const,
@@ -62,7 +63,12 @@ function useAppointmentMutation<TInput, TResult>(
   return useMutation({
     mutationFn,
     // Also refetch after errors: another user may have changed the record.
-    onSettled: () => queryClient.invalidateQueries({ queryKey: appointmentKeys.all }),
+    // Follow-ups too: marking missed creates one, and they show appointment status.
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: appointmentKeys.all }),
+        queryClient.invalidateQueries({ queryKey: followUpKeys.all }),
+      ]),
   })
 }
 

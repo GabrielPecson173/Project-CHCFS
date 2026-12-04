@@ -31,7 +31,7 @@ def create_follow_up(
     assigned_to: User | None = None,
     created_by: User | None = None,
 ) -> FollowUp:
-    """Manual creation. One per appointment."""
+    """One per appointment."""
     locked = Appointment.objects.select_for_update().get(pk=appointment.pk)
     if locked.status not in ELIGIBLE_APPOINTMENT_STATUSES:
         raise ValidationError(
@@ -53,6 +53,32 @@ def create_follow_up(
     )
     follow_up.save()
     return follow_up
+
+
+@transaction.atomic
+def create_missed_follow_up(
+    *, appointment: Appointment, created_by: User | None = None
+) -> FollowUp | None:
+    """Automatic creation for a missed appointment. None if one already exists.
+
+    Assigns the appointment's staff when that is an active nurse/midwife of the
+    same health center. Otherwise leaves it unassigned.
+    """
+    locked = Appointment.objects.select_for_update().get(pk=appointment.pk)
+    if FollowUp.objects.filter(appointment=locked).exists():
+        return None
+    staff = locked.assigned_staff
+    eligible = (
+        staff is not None
+        and staff.is_active
+        and staff.role == User.Role.NURSE_MIDWIFE
+        and staff.health_center_id == locked.health_center_id
+    )
+    return create_follow_up(
+        appointment=locked,
+        assigned_to=staff if eligible else None,
+        created_by=created_by,
+    )
 
 
 @transaction.atomic
