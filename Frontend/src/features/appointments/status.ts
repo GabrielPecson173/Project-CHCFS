@@ -15,6 +15,9 @@ export const TRANSITIONS: Partial<Record<AppointmentStatus, readonly Appointment
   confirmed: ['completed', 'missed', 'cancelled'],
 }
 
+// Mirrors follow-up rule 2: only these appointments can get a follow-up.
+export const FOLLOW_UP_STATUSES: readonly AppointmentStatus[] = ['scheduled', 'confirmed', 'missed']
+
 /** No longer happening. Shown greyed out. */
 export const isInactive = (status: AppointmentStatus) =>
   status === 'rescheduled' || status === 'cancelled'

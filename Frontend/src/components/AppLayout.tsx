@@ -104,6 +104,13 @@ export function AppLayout() {
           active={pathname.startsWith('/appointments')}
           onClick={close}
         />
+        <NavLink
+          component={Link}
+          to="/follow-ups"
+          label="Follow-ups"
+          active={pathname.startsWith('/follow-ups')}
+          onClick={close}
+        />
       </AppShell.Navbar>
 
       <AppShell.Main>

@@ -27,6 +27,7 @@ import { FilterHeader, SortHeader } from '../features/appointments/ColumnHeaders
 import type { Dialog } from '../features/appointments/dialog'
 import { useAppointments, useAppointmentTypes } from '../features/appointments/queries'
 import { RescheduleModal } from '../features/appointments/RescheduleModal'
+import { CreateFollowUpModal } from '../features/followUps/CreateFollowUpModal'
 import {
   INACTIVE_BACKGROUND,
   isInactive,
@@ -332,6 +333,9 @@ export function AppointmentsPage() {
       )}
       {dialog?.kind === 'status' && (
         <StatusModal appointment={dialog.appointment} onClose={close} status={dialog.status} />
+      )}
+      {dialog?.kind === 'follow-up' && (
+        <CreateFollowUpModal appointment={dialog.appointment} onClose={close} />
       )}
     </Stack>
   )

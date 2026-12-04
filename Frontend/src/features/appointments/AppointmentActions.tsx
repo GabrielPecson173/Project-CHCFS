@@ -2,7 +2,7 @@ import { Button, Menu } from '@mantine/core'
 
 import { STATUS_LABELS, type Appointment } from '../../types/appointment'
 import type { Dialog } from './dialog'
-import { TRANSITIONS } from './status'
+import { FOLLOW_UP_STATUSES, TRANSITIONS } from './status'
 
 interface Props {
   appointment: Appointment
@@ -12,6 +12,7 @@ interface Props {
 export function AppointmentActions({ appointment, onAction }: Props) {
   const transitions = TRANSITIONS[appointment.status] ?? []
   const isOpen = transitions.length > 0
+  const canFollowUp = FOLLOW_UP_STATUSES.includes(appointment.status)
   if (!isOpen && appointment.status !== 'missed') return null
 
   return (
@@ -33,6 +34,14 @@ export function AppointmentActions({ appointment, onAction }: Props) {
             Mark {STATUS_LABELS[status].toLowerCase()}
           </Menu.Item>
         ))}
+        {canFollowUp && (
+          <>
+            <Menu.Divider />
+            <Menu.Item onClick={() => onAction({ kind: 'follow-up', appointment })}>
+              Create follow-up
+            </Menu.Item>
+          </>
+        )}
       </Menu.Dropdown>
     </Menu>
   )

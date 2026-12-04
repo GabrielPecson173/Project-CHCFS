@@ -7,6 +7,8 @@ import { DashboardPage } from '../pages/DashboardPage'
 import { PatientsPage } from '../pages/PatientsPage'
 import { PatientDetailPage } from '../pages/PatientDetailPage'
 import { AppointmentsPage } from '../pages/AppointmentsPage'
+import { FollowUpsPage } from '../pages/FollowUpsPage'
+import { FollowUpDetailPage } from '../pages/FollowUpDetailPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
 
 export const router = createBrowserRouter([
@@ -24,6 +26,8 @@ export const router = createBrowserRouter([
           { path: 'patients', Component: PatientsPage },
           { path: 'patients/:patientId', Component: PatientDetailPage },
           { path: 'appointments', Component: AppointmentsPage },
+          { path: 'follow-ups', Component: FollowUpsPage },
+          { path: 'follow-ups/:followUpId', Component: FollowUpDetailPage },
         ],
       },
     ],

@@ -5,4 +5,5 @@ export type Dialog =
   | { kind: 'types' }
   | { kind: 'edit'; appointment: Appointment }
   | { kind: 'reschedule'; appointment: Appointment }
+  | { kind: 'follow-up'; appointment: Appointment }
   | { kind: 'status'; appointment: Appointment; status: AppointmentStatus }
