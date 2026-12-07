@@ -69,3 +69,55 @@ export interface TemplateWrite {
 
 /** null: global for System Admin, own center for Health Center Admin. */
 export type SettingsScope = number | null
+
+export type NotificationStatus =
+  | 'queued'
+  | 'sending'
+  | 'sent'
+  | 'delivered'
+  | 'failed'
+  | 'cancelled'
+
+export const STATUS_LABELS: Record<NotificationStatus, string> = {
+  queued: 'Queued',
+  sending: 'Sending',
+  sent: 'Sent',
+  delivered: 'Delivered',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
+}
+
+export interface OutboundNotification {
+  id: number
+  patient: number
+  recipient_name: string
+  recipient: string
+  health_center_name: string
+  kind: TemplateKind
+  channel: PreferredChannel
+  subject: string
+  body: string
+  status: NotificationStatus
+  attempts: number
+  next_attempt_at: string
+  last_error: string
+  sent_at: string | null
+  delivered_at: string | null
+  failed_at: string | null
+  created_at: string
+}
+
+export interface NotificationListParams {
+  page?: number
+  status?: NotificationStatus
+  channel?: PreferredChannel
+  search?: string
+}
+
+export type NotificationAction = 'retry' | 'cancel'
+
+export interface AlertSummary {
+  failed_notifications: number
+  overdue_follow_ups: number
+  escalated_follow_ups: number
+}

@@ -1,6 +1,11 @@
 import { api } from './api'
+import type { Paginated } from '../types/pagination'
 import type {
+  AlertSummary,
   MessageTemplate,
+  NotificationAction,
+  NotificationListParams,
+  OutboundNotification,
   NotificationSettings,
   NotificationSettingsUpdate,
   SettingsScope,
@@ -72,5 +77,29 @@ export async function revertTemplate(
   const { data } = await api.delete<MessageTemplate>(templatePath(key), {
     params: scopeParams(scope),
   })
+  return data
+}
+
+export async function listNotifications(
+  params: NotificationListParams,
+  signal?: AbortSignal,
+): Promise<Paginated<OutboundNotification>> {
+  const { data } = await api.get<Paginated<OutboundNotification>>('/notifications/', {
+    params,
+    signal,
+  })
+  return data
+}
+
+export async function getAlertSummary(signal?: AbortSignal): Promise<AlertSummary> {
+  const { data } = await api.get<AlertSummary>('/notifications/summary/', { signal })
+  return data
+}
+
+export async function runNotificationAction(
+  id: number,
+  action: NotificationAction,
+): Promise<OutboundNotification> {
+  const { data } = await api.post<OutboundNotification>(`/notifications/${id}/${action}/`)
   return data
 }

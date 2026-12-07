@@ -1,11 +1,17 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from django.db.models import Q
+from django.contrib.auth.models import AnonymousUser
+from django.db.models import Q, QuerySet
+from django.utils import timezone
 
+from apps.accounts.models import User
+from apps.accounts.selectors import scope_to_health_center
 from apps.health_centers.models import HealthCenter
 from apps.notifications.defaults import DEFAULT_TEMPLATES
-from apps.notifications.models import MessageTemplate, SystemSettings
+from apps.notifications.models import MessageTemplate, Notification, SystemSettings
+
+FAILED_ALERT_AGE = timedelta(days=7)
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,3 +83,39 @@ def get_settings(health_center: HealthCenter | None) -> tuple[SystemSettings, st
     if row is not None:
         return row, "global"
     return SystemSettings(), "default"
+
+
+def notification_list(
+    user: User | AnonymousUser,
+    *,
+    status: str = "",
+    channel: str = "",
+    kind: str = "",
+    search: str = "",
+) -> QuerySet[Notification]:
+    """Scoped history. BHW users only see their assigned patients."""
+    queryset = scope_to_health_center(
+        Notification.objects.select_related("health_center", "patient"), user
+    )
+    if getattr(user, "role", None) == User.Role.BHW:
+        queryset = queryset.filter(patient__assigned_bhw=user)
+    if status:
+        queryset = queryset.filter(status=status)
+    if channel:
+        queryset = queryset.filter(channel=channel)
+    if kind:
+        queryset = queryset.filter(kind=kind)
+    if term := search.strip():
+        queryset = queryset.filter(
+            Q(recipient_name__icontains=term) | Q(recipient__icontains=term)
+        )
+    return queryset
+
+
+def recent_failure_count(user: User | AnonymousUser) -> int:
+    since = timezone.now() - FAILED_ALERT_AGE
+    return (
+        notification_list(user, status=Notification.Status.FAILED)
+        .filter(failed_at__gte=since)
+        .count()
+    )

@@ -6,6 +6,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAppDispatch, useAppSelector } from '../hooks/redux'
 import { queryClient } from '../lib/queryClient'
 import { logout, selectUser } from '../features/auth/authSlice'
+import { AlertsMenu } from '../features/notifications/AlertsMenu'
 import { ROLE_LABELS } from '../types/auth'
 import { canManageAccounts, canManageSettings } from '../utils/permissions'
 
@@ -62,6 +63,7 @@ export function AppLayout() {
                 {logoutError}
               </Text>
             )}
+            <AlertsMenu />
             <div>
               <Text size="sm" fw={500} ta="right" visibleFrom="xs">
                 {fullName}
@@ -110,6 +112,13 @@ export function AppLayout() {
           to="/follow-ups"
           label="Follow-ups"
           active={pathname.startsWith('/follow-ups')}
+          onClick={close}
+        />
+        <NavLink
+          component={Link}
+          to="/notifications"
+          label="Notifications"
+          active={pathname.startsWith('/notifications')}
           onClick={close}
         />
         {canManageAccounts(user.role) && (

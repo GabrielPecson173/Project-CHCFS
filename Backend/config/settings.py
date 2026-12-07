@@ -170,3 +170,15 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Notification providers. Empty value means not configured. Secrets come from .env.
+
+SMSGATE_URL = os.getenv("SMSGATE_URL", "https://api.sms-gate.app/3rdparty/v1/messages")
+SMSGATE_USERNAME = os.getenv("SMSGATE_USERNAME", "")
+SMSGATE_PASSWORD = os.getenv("SMSGATE_PASSWORD", "")
+BREVO_API_KEY = os.getenv("BREVO_API_KEY", "")
+BREVO_SENDER_EMAIL = os.getenv("BREVO_SENDER_EMAIL", "")
+BREVO_SENDER_NAME = os.getenv("BREVO_SENDER_NAME", "CHCFS")
+NOTIFICATIONS_HTTP_TIMEOUT = float(os.getenv("NOTIFICATIONS_HTTP_TIMEOUT", "15"))
+SMSGATE_WEBHOOK_SECRET = os.getenv("SMSGATE_WEBHOOK_SECRET", "")
+BREVO_WEBHOOK_SECRET = os.getenv("BREVO_WEBHOOK_SECRET", "")

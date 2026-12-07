@@ -1,6 +1,6 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.shortcuts import get_object_or_404
-from rest_framework import serializers
+from rest_framework import generics, serializers
 from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -9,13 +9,27 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.audit.models import AuditLog
 from apps.audit.services import record
+from apps.follow_ups.selectors import follow_up_list
 from apps.health_centers.models import HealthCenter
 from apps.health_centers.selectors import health_center_list
+from apps.notifications.actions import cancel_notification, retry_notification
 from apps.notifications.defaults import DEFAULT_TEMPLATES
 from apps.notifications.models import MessageTemplate, SystemSettings
-from apps.notifications.permissions import CanManageNotificationSettings
-from apps.notifications.selectors import get_settings, get_template, template_list
+from apps.notifications.permissions import (
+    CanManageNotifications,
+    CanManageNotificationSettings,
+    CanReadNotifications,
+)
+from apps.notifications.selectors import (
+    get_settings,
+    get_template,
+    notification_list,
+    recent_failure_count,
+    template_list,
+)
 from apps.notifications.serializers import (
+    NotificationFilterSerializer,
+    NotificationSerializer,
     SystemSettingsSerializer,
     SystemSettingsWriteSerializer,
     TemplateSerializer,
@@ -140,3 +154,60 @@ class TemplateDetailView(ScopedView):
             record(request=request, action=AuditLog.Action.DEACTIVATE, target=row)
             row.delete()
         return self.respond(health_center)
+
+
+class NotificationListView(generics.ListAPIView):
+    permission_classes = [CanReadNotifications]
+    serializer_class = NotificationSerializer
+
+    def get_queryset(self):
+        filters = NotificationFilterSerializer(data=self.request.query_params)
+        filters.is_valid(raise_exception=True)
+        return notification_list(self.request.user, **filters.validated_data)
+
+
+class AlertSummaryView(APIView):
+    permission_classes = [CanReadNotifications]
+
+    def get(self, request: Request) -> Response:
+        user = request.user
+        return Response(
+            {
+                "failed_notifications": recent_failure_count(user),
+                "overdue_follow_ups": follow_up_list(user, overdue=True).count(),
+                "escalated_follow_ups": follow_up_list(user, escalated=True).count(),
+            }
+        )
+
+
+class NotificationActionView(generics.GenericAPIView):
+    permission_classes = [CanManageNotifications]
+    serializer_class = NotificationSerializer
+    action = None
+
+    def get_queryset(self):
+        return notification_list(self.request.user)
+
+    def post(self, request: Request, pk: int) -> Response:
+        notification = self.get_object()
+        try:
+            notification = self.action(notification)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError({"detail": error.messages}) from error
+        record(
+            request=request,
+            action=AuditLog.Action.UPDATE,
+            target=notification,
+            changed_fields=["status"],
+        )
+        return Response(
+            self.get_serializer(self.get_queryset().get(pk=notification.pk)).data
+        )
+
+
+class NotificationRetryView(NotificationActionView):
+    action = staticmethod(retry_notification)
+
+
+class NotificationCancelView(NotificationActionView):
+    action = staticmethod(cancel_notification)

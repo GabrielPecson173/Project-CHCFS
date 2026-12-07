@@ -45,3 +45,8 @@ export function canListStaff(role: Role | undefined): boolean {
 export function canManageSettings(role: Role | undefined): boolean {
   return hasRole(role, ['system_admin', 'health_center_admin'])
 }
+
+/** Retry and cancel messages. */
+export function canManageNotifications(role: Role | undefined): boolean {
+  return hasRole(role, WRITE_ROLES)
+}

@@ -9,6 +9,7 @@ import { PatientDetailPage } from '../pages/PatientDetailPage'
 import { AppointmentsPage } from '../pages/AppointmentsPage'
 import { FollowUpsPage } from '../pages/FollowUpsPage'
 import { FollowUpDetailPage } from '../pages/FollowUpDetailPage'
+import { NotificationsPage } from '../pages/NotificationsPage'
 import { AccountsPage } from '../pages/AccountsPage'
 import { SettingsPage } from '../pages/SettingsPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
@@ -30,6 +31,7 @@ export const router = createBrowserRouter([
           { path: 'appointments', Component: AppointmentsPage },
           { path: 'follow-ups', Component: FollowUpsPage },
           { path: 'follow-ups/:followUpId', Component: FollowUpDetailPage },
+          { path: 'notifications', Component: NotificationsPage },
           {
             Component: RequireSystemAdmin,
             children: [{ path: 'accounts', Component: AccountsPage }],

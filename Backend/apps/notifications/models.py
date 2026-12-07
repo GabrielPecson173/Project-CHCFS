@@ -1,8 +1,10 @@
+import uuid
 from datetime import time
 
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 SUBJECT_MAX_LENGTH = 150
 BODY_MAX_LENGTH = 1000
@@ -123,3 +125,131 @@ class SystemSettings(models.Model):
 
     def __str__(self) -> str:
         return f"settings: {self.health_center_id or 'global'}"
+
+
+def new_reference() -> str:
+    """Our own unique message id. Sent to the provider, used to match reports."""
+    return f"chcfs-{uuid.uuid4().hex}"
+
+
+class Notification(models.Model):
+    """One outgoing message. Rows are the queue, the retry state and the history."""
+
+    class Status(models.TextChoices):
+        QUEUED = "queued", "Queued"
+        SENDING = "sending", "Sending"
+        SENT = "sent", "Sent"
+        DELIVERED = "delivered", "Delivered"
+        FAILED = "failed", "Failed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    class Channel(models.TextChoices):
+        SMS = "sms", "SMS"
+        EMAIL = "email", "Email"
+
+    health_center = models.ForeignKey(
+        "health_centers.HealthCenter",
+        on_delete=models.PROTECT,
+        related_name="notifications",
+    )
+    patient = models.ForeignKey(
+        "patients.Patient",
+        on_delete=models.PROTECT,
+        related_name="notifications",
+    )
+    appointment = models.ForeignKey(
+        "appointments.Appointment",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="notifications",
+    )
+    kind = models.CharField(max_length=20, choices=MessageTemplate.Kind)
+    channel = models.CharField(max_length=10, choices=Channel)
+    # Snapshots. Later patient or template edits do not change what was sent.
+    recipient = models.CharField(max_length=254)
+    recipient_name = models.CharField(max_length=150, blank=True)
+    subject = models.CharField(max_length=SUBJECT_MAX_LENGTH, blank=True)
+    body = models.TextField()
+
+    status = models.CharField(
+        max_length=10, choices=Status, default=Status.QUEUED
+    )
+    attempts = models.PositiveSmallIntegerField(default=0)
+    # Not picked up before this time. Moves forward on retry.
+    next_attempt_at = models.DateTimeField(default=timezone.now)
+    # Set while status is sending. Detects a worker that died mid-send.
+    locked_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=255, blank=True)
+
+    reference = models.CharField(
+        max_length=64, unique=True, default=new_reference, editable=False
+    )
+    # Optional. Same key twice means the same message. Null means no dedup.
+    dedupe_key = models.CharField(
+        max_length=100, unique=True, null=True, blank=True, default=None
+    )
+    provider = models.CharField(max_length=20, blank=True)
+    provider_message_id = models.CharField(max_length=100, blank=True, db_index=True)
+
+    sent_at = models.DateTimeField(null=True, blank=True)
+    delivered_at = models.DateTimeField(null=True, blank=True)
+    failed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "notifications"
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(
+                fields=["status", "next_attempt_at"], name="notifications_due_idx"
+            ),
+            models.Index(
+                fields=["health_center", "-created_at"],
+                name="notifications_center_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.pk} {self.kind} {self.channel} {self.status}"
+
+
+class InboundEvent(models.Model):
+    """One provider webhook call, kept once. The unique key stops repeats."""
+
+    class Outcome(models.TextChoices):
+        MATCHED = "matched", "Matched"
+        UNMATCHED = "unmatched", "Unmatched"
+        STORED = "stored", "Stored"
+        IGNORED = "ignored", "Ignored"
+
+    provider = models.CharField(max_length=20)
+    # Provider event id, or a hash of the event when the provider sends none.
+    event_id = models.CharField(max_length=100)
+    event_type = models.CharField(max_length=40)
+    outcome = models.CharField(
+        max_length=12, choices=Outcome, default=Outcome.IGNORED
+    )
+    # Kept only for inbound messages. Delivery reports store nothing.
+    payload = models.JSONField(default=dict, blank=True)
+    notification = models.ForeignKey(
+        Notification,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="inbound_events",
+    )
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "inbound_events"
+        ordering = ["-received_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["provider", "event_id"], name="inbound_events_unique"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.provider} {self.event_type} {self.outcome}"

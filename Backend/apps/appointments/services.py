@@ -9,6 +9,11 @@ from apps.accounts.models import User
 from apps.appointments.models import Appointment, AppointmentType
 from apps.follow_ups.services import create_missed_follow_up
 from apps.health_centers.models import HealthCenter
+from apps.notifications.queue import cancel_queued
+from apps.notifications.scheduling import (
+    queue_booking_notice,
+    reset_appointment_messages,
+)
 from apps.patients.models import Patient
 
 Status = Appointment.Status
@@ -205,6 +210,7 @@ def create_appointment(
     )
     appointment.full_clean(validate_unique=False, validate_constraints=False)
     appointment.save()
+    queue_booking_notice(appointment)
     return appointment
 
 
@@ -254,6 +260,9 @@ def update_appointment(
         setattr(locked, field, value)
     locked.full_clean(validate_unique=False, validate_constraints=False)
     locked.save(update_fields=[*changes, "updated_at"])
+    if "scheduled_at" in changes:
+        reset_appointment_messages(locked)
+        queue_booking_notice(locked)
     return locked, list(changes)
 
 
@@ -279,6 +288,8 @@ def change_status(
         )
     locked.status = status
     locked.save(update_fields=["status", "updated_at"])
+    if status not in OPEN_STATUSES:
+        cancel_queued(appointment=locked)
     locked.created_follow_up = (
         create_missed_follow_up(appointment=locked, created_by=changed_by)
         if status == Status.MISSED
@@ -332,4 +343,6 @@ def reschedule_appointment(
 
     old.status = Status.RESCHEDULED
     old.save(update_fields=["status", "updated_at"])
+    cancel_queued(appointment=old)
+    queue_booking_notice(new)
     return old, new

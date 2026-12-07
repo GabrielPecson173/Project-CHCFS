@@ -57,11 +57,17 @@ function isView(value: string | null): value is View {
 
 export function FollowUpsPage() {
   const user = useAppSelector(selectUser)
-  const [searchParams] = useSearchParams()
-  const initialView = searchParams.get('view')
-  const [view, setView] = useState<View>(isView(initialView) ? initialView : 'overdue')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const viewParam = searchParams.get('view')
+  const view: View = isView(viewParam) ? viewParam : 'overdue'
   const [mineOnly, setMineOnly] = useState(false)
   const [page, setPage] = useState(1)
+  const [pageView, setPageView] = useState(view)
+
+  if (pageView !== view) {
+    setPageView(view)
+    setPage(1)
+  }
 
   const { data, error, isPending, isError, isPlaceholderData, refetch } = useFollowUps({
     ...VIEW_PARAMS[view],
@@ -82,7 +88,7 @@ export function FollowUpsPage() {
         <SegmentedControl
           data={VIEW_OPTIONS}
           onChange={(value) => {
-            setView(value as View)
+            setSearchParams({ view: value }, { replace: true })
             setPage(1)
           }}
           value={view}
