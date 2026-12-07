@@ -7,7 +7,7 @@ import { useAppDispatch, useAppSelector } from '../hooks/redux'
 import { queryClient } from '../lib/queryClient'
 import { logout, selectUser } from '../features/auth/authSlice'
 import { ROLE_LABELS } from '../types/auth'
-import { canManageAccounts } from '../utils/permissions'
+import { canManageAccounts, canManageSettings } from '../utils/permissions'
 
 export function AppLayout() {
   const [opened, { toggle, close }] = useDisclosure()
@@ -118,6 +118,15 @@ export function AppLayout() {
             to="/accounts"
             label="Accounts"
             active={pathname.startsWith('/accounts')}
+            onClick={close}
+          />
+        )}
+        {canManageSettings(user.role) && (
+          <NavLink
+            component={Link}
+            to="/settings"
+            label="Settings"
+            active={pathname.startsWith('/settings')}
             onClick={close}
           />
         )}

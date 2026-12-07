@@ -1,7 +1,7 @@
 import { createBrowserRouter } from 'react-router'
 
 import { AppLayout } from '../components/AppLayout'
-import { GuestOnly, RequireAuth, RequireSystemAdmin } from './guards'
+import { GuestOnly, RequireAuth, RequireSettingsAccess, RequireSystemAdmin } from './guards'
 import { LoginPage } from '../pages/LoginPage'
 import { DashboardPage } from '../pages/DashboardPage'
 import { PatientsPage } from '../pages/PatientsPage'
@@ -10,6 +10,7 @@ import { AppointmentsPage } from '../pages/AppointmentsPage'
 import { FollowUpsPage } from '../pages/FollowUpsPage'
 import { FollowUpDetailPage } from '../pages/FollowUpDetailPage'
 import { AccountsPage } from '../pages/AccountsPage'
+import { SettingsPage } from '../pages/SettingsPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
 
 export const router = createBrowserRouter([
@@ -32,6 +33,10 @@ export const router = createBrowserRouter([
           {
             Component: RequireSystemAdmin,
             children: [{ path: 'accounts', Component: AccountsPage }],
+          },
+          {
+            Component: RequireSettingsAccess,
+            children: [{ path: 'settings', Component: SettingsPage }],
           },
         ],
       },

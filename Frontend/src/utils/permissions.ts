@@ -40,3 +40,8 @@ export function canManageAccounts(role: Role | undefined): boolean {
 export function canListStaff(role: Role | undefined): boolean {
   return hasRole(role, STAFF_LIST_ROLES)
 }
+
+/** System Admin: global and any center. Health Center Admin: own center. */
+export function canManageSettings(role: Role | undefined): boolean {
+  return hasRole(role, ['system_admin', 'health_center_admin'])
+}

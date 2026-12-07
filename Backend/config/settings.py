@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     "apps.follow_ups",
     "apps.accounts",
     "apps.audit",
+    "apps.notifications",
 ]
 
 MIDDLEWARE = [

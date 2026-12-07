@@ -3,7 +3,7 @@ import { Navigate, Outlet, useLocation } from 'react-router'
 
 import { useAppDispatch, useAppSelector } from '../hooks/redux'
 import { fetchSession, selectAuthStatus, selectUser } from '../features/auth/authSlice'
-import { canManageAccounts } from '../utils/permissions'
+import { canManageAccounts, canManageSettings } from '../utils/permissions'
 
 function SessionPending({ unavailable }: { unavailable: boolean }) {
   const dispatch = useAppDispatch()
@@ -37,6 +37,12 @@ export function RequireAuth() {
 export function RequireSystemAdmin() {
   const user = useAppSelector(selectUser)
   return canManageAccounts(user?.role) ? <Outlet /> : <Navigate to="/" replace />
+}
+
+/** UI hint only. Backend enforces. Nest inside RequireAuth. */
+export function RequireSettingsAccess() {
+  const user = useAppSelector(selectUser)
+  return canManageSettings(user?.role) ? <Outlet /> : <Navigate to="/" replace />
 }
 
 export function GuestOnly() {
