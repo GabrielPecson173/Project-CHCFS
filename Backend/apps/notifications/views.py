@@ -13,21 +13,35 @@ from apps.follow_ups.selectors import follow_up_list
 from apps.health_centers.models import HealthCenter
 from apps.health_centers.selectors import health_center_list
 from apps.notifications.actions import cancel_notification, retry_notification
+from apps.notifications.inbox import mark_read, reply_to_message
+from apps.notifications.manual import send_manual_message
 from apps.notifications.defaults import DEFAULT_TEMPLATES
 from apps.notifications.models import MessageTemplate, SystemSettings
+from apps.notifications.read_state import mark_all_read, mark_notification_read
 from apps.notifications.permissions import (
     CanManageNotifications,
     CanManageNotificationSettings,
     CanReadNotifications,
+    CanSendManualMessages,
 )
 from apps.notifications.selectors import (
     get_settings,
     get_template,
+    inbox_list,
+    messageable_patients,
+    notification_feed,
     notification_list,
     recent_failure_count,
     template_list,
+    unread_notification_count,
 )
 from apps.notifications.serializers import (
+    InboundMessageDetailSerializer,
+    InboundMessageSerializer,
+    InboxFilterSerializer,
+    InboxReplySerializer,
+    ManualMessageSerializer,
+    NotificationFeedSerializer,
     NotificationFilterSerializer,
     NotificationSerializer,
     SystemSettingsSerializer,
@@ -166,6 +180,31 @@ class NotificationListView(generics.ListAPIView):
         return notification_list(self.request.user, **filters.validated_data)
 
 
+class NotificationFeedView(generics.ListAPIView):
+    permission_classes = [CanReadNotifications]
+    serializer_class = NotificationFeedSerializer
+
+    def get_queryset(self):
+        return notification_feed(self.request.user)
+
+
+class NotificationReadView(APIView):
+    permission_classes = [CanReadNotifications]
+
+    def post(self, request: Request, pk: int) -> Response:
+        notification = get_object_or_404(notification_list(request.user), pk=pk)
+        mark_notification_read(notification, user=request.user)
+        return Response(status=204)
+
+
+class NotificationReadAllView(APIView):
+    permission_classes = [CanReadNotifications]
+
+    def post(self, request: Request) -> Response:
+        mark_all_read(request.user)
+        return Response(status=204)
+
+
 class AlertSummaryView(APIView):
     permission_classes = [CanReadNotifications]
 
@@ -176,6 +215,8 @@ class AlertSummaryView(APIView):
                 "failed_notifications": recent_failure_count(user),
                 "overdue_follow_ups": follow_up_list(user, overdue=True).count(),
                 "escalated_follow_ups": follow_up_list(user, escalated=True).count(),
+                "unread_messages": inbox_list(user, unread=True).count(),
+                "unread_notifications": unread_notification_count(user),
             }
         )
 
@@ -211,3 +252,99 @@ class NotificationRetryView(NotificationActionView):
 
 class NotificationCancelView(NotificationActionView):
     action = staticmethod(cancel_notification)
+
+
+class InboxListView(generics.ListAPIView):
+    permission_classes = [CanReadNotifications]
+    serializer_class = InboundMessageSerializer
+
+    def get_queryset(self):
+        filters = InboxFilterSerializer(data=self.request.query_params)
+        filters.is_valid(raise_exception=True)
+        return inbox_list(self.request.user, **filters.validated_data)
+
+
+class InboxDetailView(generics.RetrieveAPIView):
+    permission_classes = [CanReadNotifications]
+    serializer_class = InboundMessageDetailSerializer
+
+    def get_queryset(self):
+        return inbox_list(self.request.user)
+
+
+class InboxReadView(InboxDetailView):
+    http_method_names = ["post", "options"]
+
+    def post(self, request: Request, pk: int) -> Response:
+        message = mark_read(self.get_object(), user=request.user)
+        return Response(self.get_serializer(self.get_queryset().get(pk=message.pk)).data)
+
+
+class InboxReplyView(generics.GenericAPIView):
+    permission_classes = [CanManageNotifications]
+    serializer_class = InboxReplySerializer
+
+    def get_queryset(self):
+        return inbox_list(self.request.user)
+
+    def post(self, request: Request, pk: int) -> Response:
+        message = self.get_object()
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            row = reply_to_message(
+                message, body=serializer.validated_data["body"], user=request.user
+            )
+        except DjangoValidationError as error:
+            raise serializers.ValidationError({"detail": error.messages}) from error
+        record(
+            request=request,
+            action=AuditLog.Action.CREATE,
+            target=row,
+            changed_fields=["body"],
+        )
+        detail = InboundMessageDetailSerializer(self.get_queryset().get(pk=message.pk))
+        return Response(detail.data, status=201)
+
+
+class ManualMessageView(generics.GenericAPIView):
+    """Staff writes one SMS or email to one patient. Goes through the queue."""
+
+    permission_classes = [CanSendManualMessages]
+    serializer_class = ManualMessageSerializer
+
+    def post(self, request: Request) -> Response:
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        patient = get_object_or_404(
+            messageable_patients(request.user), pk=data["patient"]
+        )
+        try:
+            row = send_manual_message(
+                patient=patient,
+                channel=data["channel"],
+                subject=data["subject"],
+                body=data["body"],
+                urgent=data["urgent"],
+                reason=data["reason"],
+                user=request.user,
+            )
+        except DjangoValidationError as error:
+            detail = (
+                error.message_dict
+                if hasattr(error, "error_dict")
+                else {"detail": error.messages}
+            )
+            raise serializers.ValidationError(detail) from error
+        changed = ["body", "urgent_override", "override_reason"] if row.urgent_override else ["body"]
+        record(
+            request=request,
+            action=AuditLog.Action.CREATE,
+            target=row,
+            changed_fields=changed,
+        )
+        return Response(
+            NotificationSerializer(notification_list(request.user).get(pk=row.pk)).data,
+            status=201,
+        )

@@ -7,6 +7,7 @@ import { useAppDispatch, useAppSelector } from '../hooks/redux'
 import { queryClient } from '../lib/queryClient'
 import { logout, selectUser } from '../features/auth/authSlice'
 import { AlertsMenu } from '../features/notifications/AlertsMenu'
+import { InboxMenu } from '../features/notifications/InboxMenu'
 import { ROLE_LABELS } from '../types/auth'
 import { canManageAccounts, canManageSettings } from '../utils/permissions'
 
@@ -17,7 +18,8 @@ export function AppLayout() {
   const user = useAppSelector(selectUser)
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
+  const calendarView = pathname.startsWith('/appointments') && new URLSearchParams(search).get('view') === 'calendar'
 
   async function handleLogout() {
     setIsLoggingOut(true)
@@ -63,6 +65,7 @@ export function AppLayout() {
                 {logoutError}
               </Text>
             )}
+            <InboxMenu />
             <AlertsMenu />
             <div>
               <Text size="sm" fw={500} ta="right" visibleFrom="xs">
@@ -104,7 +107,14 @@ export function AppLayout() {
           component={Link}
           to="/appointments"
           label="Appointments"
-          active={pathname.startsWith('/appointments')}
+          active={pathname.startsWith('/appointments') && !calendarView}
+          onClick={close}
+        />
+        <NavLink
+          component={Link}
+          to="/appointments?view=calendar"
+          label="Calendar"
+          active={calendarView}
           onClick={close}
         />
         <NavLink
@@ -112,13 +122,6 @@ export function AppLayout() {
           to="/follow-ups"
           label="Follow-ups"
           active={pathname.startsWith('/follow-ups')}
-          onClick={close}
-        />
-        <NavLink
-          component={Link}
-          to="/notifications"
-          label="Notifications"
-          active={pathname.startsWith('/notifications')}
           onClick={close}
         />
         {canManageAccounts(user.role) && (

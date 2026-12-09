@@ -15,7 +15,7 @@ from django.utils import timezone
 from apps.appointments.models import Appointment
 from apps.health_centers.models import HealthCenter
 from apps.notifications.eligibility import is_outdated
-from apps.notifications.models import Notification
+from apps.notifications.models import MessageTemplate, Notification
 from apps.notifications.providers import ProviderError, send_email, send_sms
 from apps.notifications.selectors import get_settings
 from apps.patients.models import Patient
@@ -126,6 +126,10 @@ def claim_due(*, limit: int, now: datetime | None = None) -> list[Notification]:
 
 def _window_reopens_at(row: Notification, now: datetime) -> datetime | None:
     """None when sending is allowed now. Else when the send window next opens."""
+    # A reply answers a patient who just wrote. Never hold it.
+    # An urgent manual message was approved by staff to go out now.
+    if row.kind == MessageTemplate.Kind.REPLY or row.urgent_override:
+        return None
     window, _ = get_settings(row.health_center)
     local = timezone.localtime(now)
     if window.send_window_start <= local.time() < window.send_window_end:

@@ -17,7 +17,7 @@ import {
 import { useDebouncedValue } from '@mantine/hooks'
 import dayjs from 'dayjs'
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 
 import { AppointmentActions } from '../features/appointments/AppointmentActions'
 import { AppointmentCalendar } from '../features/appointments/AppointmentCalendar'
@@ -57,7 +57,8 @@ const STATUS_OPTIONS = (Object.keys(STATUS_LABELS) as AppointmentStatus[]).map((
 
 export function AppointmentsPage() {
   const user = useAppSelector(selectUser)
-  const [view, setView] = useState<'list' | 'calendar'>('list')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const view: 'list' | 'calendar' = searchParams.get('view') === 'calendar' ? 'calendar' : 'list'
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [statuses, setStatuses] = useState<string[]>([])
@@ -131,7 +132,9 @@ export function AppointmentsPage() {
           { value: 'list', label: 'List' },
           { value: 'calendar', label: 'Calendar' },
         ]}
-        onChange={(value) => setView(value as 'list' | 'calendar')}
+        onChange={(value) =>
+          setSearchParams(value === 'calendar' ? { view: 'calendar' } : {}, { replace: true })
+        }
         value={view}
         w="fit-content"
       />

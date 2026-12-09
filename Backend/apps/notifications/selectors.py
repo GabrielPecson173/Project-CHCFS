@@ -2,16 +2,25 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from django.contrib.auth.models import AnonymousUser
-from django.db.models import Q, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.accounts.selectors import scope_to_health_center
 from apps.health_centers.models import HealthCenter
 from apps.notifications.defaults import DEFAULT_TEMPLATES
-from apps.notifications.models import MessageTemplate, Notification, SystemSettings
+from apps.notifications.models import (
+    InboundMessage,
+    MessageTemplate,
+    Notification,
+    NotificationRead,
+    SystemSettings,
+)
+from apps.patients.models import Patient
 
 FAILED_ALERT_AGE = timedelta(days=7)
+# Older notifications count as read. Keeps the unread badge bounded.
+UNREAD_WINDOW = timedelta(days=7)
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,7 +104,8 @@ def notification_list(
 ) -> QuerySet[Notification]:
     """Scoped history. BHW users only see their assigned patients."""
     queryset = scope_to_health_center(
-        Notification.objects.select_related("health_center", "patient"), user
+        Notification.objects.select_related("health_center", "patient", "sent_by"),
+        user,
     )
     if getattr(user, "role", None) == User.Role.BHW:
         queryset = queryset.filter(patient__assigned_bhw=user)
@@ -112,6 +122,23 @@ def notification_list(
     return queryset
 
 
+def notification_feed(user: User | AnonymousUser) -> QuerySet[Notification]:
+    """Scoped history with a per-user is_read flag."""
+    cutoff = timezone.now() - UNREAD_WINDOW
+    return notification_list(user).annotate(
+        is_read=Q(created_at__lt=cutoff)
+        | Exists(
+            NotificationRead.objects.filter(
+                notification=OuterRef("pk"), user=user
+            )
+        )
+    )
+
+
+def unread_notification_count(user: User | AnonymousUser) -> int:
+    return notification_feed(user).filter(is_read=False).count()
+
+
 def recent_failure_count(user: User | AnonymousUser) -> int:
     since = timezone.now() - FAILED_ALERT_AGE
     return (
@@ -119,3 +146,40 @@ def recent_failure_count(user: User | AnonymousUser) -> int:
         .filter(failed_at__gte=since)
         .count()
     )
+
+
+def inbox_list(
+    user: User | AnonymousUser,
+    *,
+    unread: bool | None = None,
+    search: str = "",
+) -> QuerySet[InboundMessage]:
+    """Scoped inbox. BHW users only see their assigned patients."""
+    queryset = scope_to_health_center(
+        InboundMessage.objects.select_related(
+            "health_center", "patient", "patient__preference"
+        ),
+        user,
+    )
+    if getattr(user, "role", None) == User.Role.BHW:
+        queryset = queryset.filter(patient__assigned_bhw=user)
+    if unread is not None:
+        queryset = queryset.filter(read_at__isnull=unread)
+    if term := search.strip():
+        queryset = queryset.filter(
+            Q(phone__icontains=term)
+            | Q(body__icontains=term)
+            | Q(patient__first_name__icontains=term)
+            | Q(patient__last_name__icontains=term)
+        )
+    return queryset
+
+
+def messageable_patients(user: User | AnonymousUser) -> QuerySet[Patient]:
+    """Active patients this user may message. BHW users: assigned patients only."""
+    queryset = scope_to_health_center(
+        Patient.objects.select_related("health_center"), user
+    ).filter(is_active=True)
+    if getattr(user, "role", None) == User.Role.BHW:
+        queryset = queryset.filter(assigned_bhw=user)
+    return queryset

@@ -17,6 +17,7 @@ import dayjs from 'dayjs'
 import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 
+import { ManualMessageModal } from '../features/notifications/ManualMessageModal'
 import { DeactivatePatientModal } from '../features/patients/DeactivatePatientModal'
 import { PatientFormModal } from '../features/patients/PatientFormModal'
 import { PatientPreferencesSection } from '../features/patients/PatientPreferencesSection'
@@ -25,6 +26,12 @@ import { selectUser } from '../features/auth/authSlice'
 import { getPatient } from '../services/patients'
 import { getErrorMessage } from '../utils/errors'
 import { canWritePatients } from '../utils/permissions'
+
+/** System admin has no center, so cannot message patients. Backend enforces. */
+const canMessage = (role: string | undefined) => role !== undefined && role !== 'system_admin'
+/** Backend: URGENT_OVERRIDE_ROLES. */
+const canOverrideWindow = (role: string | undefined) =>
+  role === 'health_center_admin' || role === 'nurse_midwife'
 
 function isNotFound(error: unknown): boolean {
   return isAxiosError(error) && error.response?.status === 404
@@ -60,6 +67,7 @@ export function PatientDetailPage() {
   const user = useAppSelector(selectUser)
   const [editing, setEditing] = useState(false)
   const [deactivating, setDeactivating] = useState(false)
+  const [messaging, setMessaging] = useState(false)
 
   const id = Number(patientId)
   const validId = Number.isInteger(id) && id > 0
@@ -133,12 +141,17 @@ export function PatientDetailPage() {
           </Group>
           <Text c="dimmed">Patient no. {patient.patient_number}</Text>
         </div>
-        {canWrite && (
+        {(canWrite || (patient.is_active && canMessage(user?.role))) && (
           <Group gap="xs">
-            <Button variant="default" onClick={() => setEditing(true)}>
-              Edit
-            </Button>
-            {patient.is_active && (
+            {patient.is_active && canMessage(user?.role) && (
+              <Button onClick={() => setMessaging(true)}>Send message</Button>
+            )}
+            {canWrite && (
+              <Button variant="default" onClick={() => setEditing(true)}>
+                Edit
+              </Button>
+            )}
+            {canWrite && patient.is_active && (
               <Button variant="light" color="red" onClick={() => setDeactivating(true)}>
                 Deactivate
               </Button>
@@ -176,6 +189,13 @@ export function PatientDetailPage() {
         )}
       </Section>
 
+      {messaging && (
+        <ManualMessageModal
+          canOverride={canOverrideWindow(user?.role)}
+          onClose={() => setMessaging(false)}
+          patient={patient}
+        />
+      )}
       {editing && <PatientFormModal patient={patient} onClose={() => setEditing(false)} />}
       {deactivating && (
         <DeactivatePatientModal patient={patient} onClose={() => setDeactivating(false)} />

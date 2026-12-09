@@ -18,6 +18,8 @@ class MessageTemplate(models.Model):
         BOOKING_NOTICE = "booking_notice", "Booking notice"
         FIRST_REMINDER = "first_reminder", "First reminder"
         SECOND_REMINDER = "second_reminder", "Second reminder"
+        REPLY = "reply", "Staff reply"
+        MANUAL = "manual", "Manual message"
 
     health_center = models.ForeignKey(
         "health_centers.HealthCenter",
@@ -164,6 +166,25 @@ class Notification(models.Model):
         blank=True,
         related_name="notifications",
     )
+    # Set when this message answers a patient's text.
+    in_reply_to = models.ForeignKey(
+        "InboundMessage",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="replies",
+    )
+    # Set for manual messages: the staff user who wrote and sent it.
+    sent_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    # Manual message sent outside the send window. Reason is required.
+    urgent_override = models.BooleanField(default=False)
+    override_reason = models.CharField(max_length=255, blank=True)
     kind = models.CharField(max_length=20, choices=MessageTemplate.Kind)
     channel = models.CharField(max_length=10, choices=Channel)
     # Snapshots. Later patient or template edits do not change what was sent.
@@ -215,6 +236,29 @@ class Notification(models.Model):
         return f"{self.pk} {self.kind} {self.channel} {self.status}"
 
 
+class NotificationRead(models.Model):
+    """One user has read one notification. No row means unread."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+"
+    )
+    notification = models.ForeignKey(
+        Notification, on_delete=models.CASCADE, related_name="+"
+    )
+    read_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "notification_reads"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "notification"], name="notification_reads_unique"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user_id} read {self.notification_id}"
+
+
 class InboundEvent(models.Model):
     """One provider webhook call, kept once. The unique key stops repeats."""
 
@@ -253,3 +297,53 @@ class InboundEvent(models.Model):
 
     def __str__(self) -> str:
         return f"{self.provider} {self.event_type} {self.outcome}"
+
+
+class InboundMessage(models.Model):
+    """One text from a patient. Inbox row. The event row keeps the dedup key."""
+
+    event = models.OneToOneField(
+        InboundEvent, on_delete=models.CASCADE, related_name="message"
+    )
+    # Null when the sender matches no patient, or patients of several centers.
+    health_center = models.ForeignKey(
+        "health_centers.HealthCenter",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="inbound_messages",
+    )
+    # Set only when exactly one active patient has this number.
+    patient = models.ForeignKey(
+        "patients.Patient",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="inbound_messages",
+    )
+    # +639XXXXXXXXX, or the raw sender when it is not a PH mobile.
+    phone = models.CharField(max_length=30)
+    body = models.TextField()
+    received_at = models.DateTimeField(default=timezone.now)
+    is_opt_out = models.BooleanField(default=False)
+    read_at = models.DateTimeField(null=True, blank=True)
+    read_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "inbound_messages"
+        ordering = ["-received_at", "-id"]
+        indexes = [
+            models.Index(
+                fields=["health_center", "-received_at"], name="inbound_center_idx"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.pk} {self.phone}"

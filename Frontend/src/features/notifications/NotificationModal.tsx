@@ -4,6 +4,7 @@ import dayjs from 'dayjs'
 import { useNotificationAction } from './queries'
 import {
   KIND_LABELS,
+  RETRYABLE_KINDS,
   STATUS_LABELS,
   type NotificationAction,
   type OutboundNotification,
@@ -49,13 +50,25 @@ export function NotificationModal({ notification, canManage, onClose }: Props) {
               </Text>
             ),
         )}
+        {notification.sent_by_name && (
+          <Text c="dimmed" size="xs">
+            Sent by: {notification.sent_by_name}
+          </Text>
+        )}
+        {notification.urgent_override && (
+          <Alert color="orange" title="Sent outside the send window">
+            {notification.override_reason}
+          </Alert>
+        )}
         {notification.subject && <Text fw={600}>{notification.subject}</Text>}
         <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
           {notification.body}
         </Text>
         {notification.last_error && <Alert color="orange">{notification.last_error}</Alert>}
         {error && <Alert color="red">{getErrorMessage(error)}</Alert>}
-        {canManage && (status === 'failed' || status === 'queued') && (
+        {canManage &&
+          (status === 'queued' ||
+            (status === 'failed' && RETRYABLE_KINDS.includes(notification.kind))) && (
           <Group justify="flex-end">
             {status === 'failed' ? (
               <Button loading={isPending} onClick={() => run('retry')}>

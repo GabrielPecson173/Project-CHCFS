@@ -10,6 +10,7 @@ import { AppointmentsPage } from '../pages/AppointmentsPage'
 import { FollowUpsPage } from '../pages/FollowUpsPage'
 import { FollowUpDetailPage } from '../pages/FollowUpDetailPage'
 import { NotificationsPage } from '../pages/NotificationsPage'
+import { InboxPage } from '../pages/InboxPage'
 import { AccountsPage } from '../pages/AccountsPage'
 import { SettingsPage } from '../pages/SettingsPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
@@ -32,6 +33,7 @@ export const router = createBrowserRouter([
           { path: 'follow-ups', Component: FollowUpsPage },
           { path: 'follow-ups/:followUpId', Component: FollowUpDetailPage },
           { path: 'notifications', Component: NotificationsPage },
+          { path: 'inbox', Component: InboxPage },
           {
             Component: RequireSystemAdmin,
             children: [{ path: 'accounts', Component: AccountsPage }],

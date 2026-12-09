@@ -14,6 +14,7 @@ from typing import Any
 from django.db import transaction
 from django.utils.dateparse import parse_datetime
 
+from apps.notifications.inbox import receive_sms
 from apps.notifications.models import InboundEvent
 from apps.notifications.queue import apply_delivery_report
 
@@ -84,6 +85,10 @@ def parse_smsgate(data: dict[str, Any]) -> ParsedEvent | None:
                 error=_text(payload.get("reason")) or "SMS delivery failed.",
                 at=_aware(payload.get("failedAt")),
             )
+        case "sms:received":
+            return ParsedEvent(
+                event_id, event_type, at=_aware(payload.get("receivedAt"))
+            )
         case _:
             return ParsedEvent(event_id, event_type)
 
@@ -147,6 +152,7 @@ def record_event(
         return event, False
 
     if is_message:
+        receive_sms(event=event, data=data, received_at=parsed.at)
         event.outcome = Outcome.STORED
     elif parsed.delivered is not None:
         for message_id in parsed.message_ids:

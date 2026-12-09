@@ -22,3 +22,15 @@ class CanManageNotifications(HasRole):
     allowed_roles = frozenset(
         {User.Role.HEALTH_CENTER_ADMIN, User.Role.NURSE_MIDWIFE}
     )
+
+
+class CanSendManualMessages(HasRole):
+    """Center staff. System admin has no center, so cannot message patients."""
+
+    allowed_roles = frozenset(User.Role.values) - {User.Role.SYSTEM_ADMIN}
+
+
+# Sending outside the send window needs a senior role.
+URGENT_OVERRIDE_ROLES = frozenset(
+    {User.Role.HEALTH_CENTER_ADMIN, User.Role.NURSE_MIDWIFE}
+)
