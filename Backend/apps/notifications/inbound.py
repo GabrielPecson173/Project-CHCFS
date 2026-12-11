@@ -136,7 +136,11 @@ def parse_brevo(data: dict[str, Any]) -> ParsedEvent | None:
 
 @transaction.atomic
 def record_event(
-    *, provider: str, parsed: ParsedEvent, data: dict[str, Any]
+    *,
+    provider: str,
+    parsed: ParsedEvent,
+    data: dict[str, Any],
+    line_key: str = "",
 ) -> tuple[InboundEvent, bool]:
     """Store once and apply. Returns the event and whether it is new."""
     is_message = parsed.event_type == SMS_RECEIVED
@@ -152,8 +156,13 @@ def record_event(
         return event, False
 
     if is_message:
-        receive_sms(event=event, data=data, received_at=parsed.at)
-        event.outcome = Outcome.STORED
+        event._line_key = line_key
+        message = receive_sms(event=event, data=data, received_at=parsed.at)
+        event.outcome = (
+            Outcome.STORED
+            if message.conversation_id is not None
+            else Outcome.UNMATCHED
+        )
     elif parsed.delivered is not None:
         for message_id in parsed.message_ids:
             row = apply_delivery_report(

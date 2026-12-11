@@ -1,5 +1,7 @@
 """Provider-independent sending. Callers use send_sms and send_email only."""
 
+from django.conf import settings
+
 from apps.notifications.providers.base import (
     EmailProvider,
     InvalidRecipient,
@@ -17,6 +19,7 @@ __all__ = [
     "ProviderError",
     "ProviderNotConfigured",
     "SendResult",
+    "SMS_PROVIDERS",
     "get_email_provider",
     "get_sms_provider",
     "normalize_ph_mobile",
@@ -25,8 +28,17 @@ __all__ = [
 ]
 
 
+SMS_PROVIDERS: dict[str, type[SmsProvider]] = {
+    SmsGateProvider.name: SmsGateProvider,
+}
+
+
 def get_sms_provider() -> SmsProvider:
-    return SmsGateProvider()
+    name = getattr(settings, "SMS_PROVIDER", "smsgate").strip().lower()
+    provider = SMS_PROVIDERS.get(name)
+    if provider is None:
+        raise ProviderNotConfigured(f"Unknown SMS provider: {name!r}.")
+    return provider()
 
 
 def get_email_provider() -> EmailProvider:

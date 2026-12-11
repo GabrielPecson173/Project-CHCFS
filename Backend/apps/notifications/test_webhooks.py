@@ -5,7 +5,10 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from apps.health_centers.models import HealthCenter
-from apps.notifications.models import InboundEvent, Notification
+from apps.notifications.checks import check_sms_provider
+from apps.notifications.models import InboundEvent, InboundMessage, Notification, SmsLine
+from apps.notifications.providers import get_sms_provider
+from apps.notifications.providers.base import ProviderNotConfigured
 from apps.patients.models import Patient
 
 Status = Notification.Status
@@ -142,6 +145,32 @@ class SmsGateTests(WebhookTestCase):
             InboundEvent.objects.get().outcome, InboundEvent.Outcome.UNMATCHED
         )
 
+
+
+    def test_line_query_parameter_routes_to_selected_line(self):
+        line = SmsLine.objects.create(
+            key="clinic-line",
+            provider="smsgate",
+            health_center=self.center,
+        )
+        data = {
+            "id": "evt-line",
+            "event": "sms:received",
+            "payload": {
+                "messageId": "in-line",
+                "message": "Hello",
+                "phoneNumber": "+639171234567",
+            },
+        }
+        response = self.client.post(
+            f"{reverse('notifications:webhook-smsgate')}?line=clinic-line",
+            data,
+            format="json",
+            HTTP_X_WEBHOOK_SECRET=SMS_SECRET,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(InboundMessage.objects.get().conversation.line, line)
+
     def test_received_is_stored(self):
         data = {
             "id": "evt-9",
@@ -262,3 +291,18 @@ class BrevoTests(WebhookTestCase):
         data = [self.event(), self.event("opened")]
         response = self.post("webhook-brevo", data, secret=BREVO_SECRET)
         self.assertEqual(response.data["new"], 2)
+
+
+class SmsProviderSelectionTests(TestCase):
+    def test_smsgate_remains_default_provider(self):
+        with override_settings(SMS_PROVIDER="smsgate"):
+            self.assertEqual(get_sms_provider().name, "smsgate")
+            self.assertEqual(check_sms_provider(None), [])
+
+    def test_unknown_provider_is_rejected_and_reported(self):
+        with override_settings(SMS_PROVIDER="unknown"):
+            with self.assertRaises(ProviderNotConfigured):
+                get_sms_provider()
+            errors = check_sms_provider(None)
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(errors[0].id, "notifications.E001")

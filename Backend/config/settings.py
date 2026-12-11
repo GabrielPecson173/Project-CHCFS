@@ -173,6 +173,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Notification providers. Empty value means not configured. Secrets come from .env.
 
+SMS_PROVIDER = os.getenv("SMS_PROVIDER", "smsgate").strip().lower()
 SMSGATE_URL = os.getenv("SMSGATE_URL", "https://api.sms-gate.app/3rdparty/v1/messages")
 SMSGATE_USERNAME = os.getenv("SMSGATE_USERNAME", "")
 SMSGATE_PASSWORD = os.getenv("SMSGATE_PASSWORD", "")

@@ -1,5 +1,6 @@
 """Inbound texts: match to patients, honor opt-out, mark read, staff reply."""
 
+import logging
 import re
 from datetime import datetime
 from typing import Any, Final
@@ -12,7 +13,14 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.audit.models import AuditLog
+from apps.notifications.conversations import (
+    decide_route,
+    get_or_create_sms_conversation,
+    resolve_line,
+    touch_conversation,
+)
 from apps.notifications.models import (
+    Conversation,
     InboundEvent,
     InboundMessage,
     MessageTemplate,
@@ -32,6 +40,7 @@ OPT_OUT_WORDS: Final = frozenset(
     {"stop", "stopall", "unsubscribe", "cancel", "end", "quit", "huwag", "huwagna"}
 )
 _PHONE_SEPARATORS: Final = " -().+"
+logger = logging.getLogger(__name__)
 
 
 def is_opt_out(body: str) -> bool:
@@ -110,15 +119,59 @@ def receive_sms(
     patients = match_patients(phone) if phone else []
     centers = {patient.health_center_id for patient in patients}
     opt_out = is_opt_out(body)
+
+    conversation = None
+    line_key = getattr(event, "_line_key", "")
+    if phone:
+        line, used_fallback = resolve_line(line_key, provider=event.provider)
+        if line is not None:
+            health_center, patient = decide_route(
+                line=line,
+                phone=phone,
+                matched_patients=patients,
+            )
+            conversation, _ = get_or_create_sms_conversation(
+                line=line,
+                phone=phone,
+                health_center=health_center,
+                patient=patient,
+            )
+            # Existing conversation is authoritative; never relink its contact.
+            health_center = conversation.health_center
+            patient = conversation.patient
+            if used_fallback:
+                logger.warning(
+                    "SMSGate inbound event resolved through single active SMS line",
+                    extra={"event_id": event.event_id, "line_key": line.key},
+                )
+        else:
+            health_center = patients[0].health_center if len(centers) == 1 else None
+            patient = patients[0] if len(patients) == 1 else None
+            logger.warning(
+                "SMSGate inbound event has no unambiguous active SMS line",
+                extra={"event_id": event.event_id, "line_key": line_key},
+            )
+    else:
+        health_center = patients[0].health_center if len(centers) == 1 else None
+        patient = patients[0] if len(patients) == 1 else None
+
     message = InboundMessage.objects.create(
         event=event,
-        health_center=patients[0].health_center if len(centers) == 1 else None,
-        patient=patients[0] if len(patients) == 1 else None,
+        health_center=health_center,
+        patient=patient,
         phone=(phone or raw_phone)[:PHONE_MAX_LENGTH],
+        conversation=conversation,
         body=body,
         received_at=received_at or timezone.now(),
         is_opt_out=opt_out,
     )
+    if conversation is not None:
+        touch_conversation(
+            conversation,
+            direction=Conversation.Direction.INBOUND,
+            body=body,
+            at=message.received_at,
+        )
     if opt_out and patients:
         apply_opt_out(patients)
     return message

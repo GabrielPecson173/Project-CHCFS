@@ -182,6 +182,13 @@ class Notification(models.Model):
         blank=True,
         related_name="+",
     )
+    conversation = models.ForeignKey(
+        "Conversation",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="notifications",
+    )
     # Manual message sent outside the send window. Reason is required.
     urgent_override = models.BooleanField(default=False)
     override_reason = models.CharField(max_length=255, blank=True)
@@ -323,6 +330,16 @@ class InboundMessage(models.Model):
     )
     # +639XXXXXXXXX, or the raw sender when it is not a PH mobile.
     phone = models.CharField(max_length=30)
+    channel = models.CharField(
+        max_length=10, choices=Notification.Channel, default=Notification.Channel.SMS
+    )
+    conversation = models.ForeignKey(
+        "Conversation",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="inbound_messages",
+    )
     body = models.TextField()
     received_at = models.DateTimeField(default=timezone.now)
     is_opt_out = models.BooleanField(default=False)
@@ -347,3 +364,180 @@ class InboundMessage(models.Model):
 
     def __str__(self) -> str:
         return f"{self.pk} {self.phone}"
+
+
+class SmsLine(models.Model):
+    """One inbound SMS identity. A null center means shared line."""
+
+    key = models.CharField(max_length=50, unique=True)
+    provider = models.CharField(max_length=20, default="smsgate")
+    number = models.CharField(max_length=30, blank=True)
+    health_center = models.ForeignKey(
+        "health_centers.HealthCenter",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="sms_lines",
+    )
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "sms_lines"
+        ordering = ["key"]
+
+    def __str__(self) -> str:
+        return self.key
+
+
+class Conversation(models.Model):
+    """One SMS or email thread with one contact on one configured line."""
+
+    class Channel(models.TextChoices):
+        SMS = "sms", "SMS"
+        EMAIL = "email", "Email"
+
+    class Direction(models.TextChoices):
+        INBOUND = "inbound", "Inbound"
+        OUTBOUND = "outbound", "Outbound"
+
+    health_center = models.ForeignKey(
+        "health_centers.HealthCenter",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="conversations",
+    )
+    line = models.ForeignKey(
+        SmsLine,
+        on_delete=models.PROTECT,
+        related_name="conversations",
+    )
+    channel = models.CharField(max_length=10, choices=Channel, default=Channel.SMS)
+    patient = models.ForeignKey(
+        "patients.Patient",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="conversations",
+    )
+    contact_phone = models.CharField(max_length=30, blank=True)
+    contact_email = models.EmailField(blank=True)
+    subject = models.CharField(max_length=SUBJECT_MAX_LENGTH, blank=True)
+    assigned_to = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assigned_conversations",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_conversations",
+    )
+    last_message_at = models.DateTimeField(null=True, blank=True)
+    last_preview = models.TextField(blank=True)
+    last_direction = models.CharField(
+        max_length=10, choices=Direction, blank=True
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "conversations"
+        ordering = ["-last_message_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["line", "contact_phone"],
+                condition=models.Q(channel="sms"),
+                name="conversations_line_phone_sms_unique",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["health_center", "assigned_to", "-last_message_at"],
+                name="conversations_owner_idx",
+            ),
+            models.Index(
+                fields=["line", "channel", "-last_message_at"],
+                name="conversations_line_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.channel}:{self.contact_phone or self.contact_email}"
+
+
+class ConversationTransfer(models.Model):
+    conversation = models.ForeignKey(
+        Conversation, on_delete=models.CASCADE, related_name="transfers"
+    )
+    from_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    to_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    transferred_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    reason = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "conversation_transfers"
+        ordering = ["created_at", "id"]
+
+
+class ConversationRead(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="conversation_reads",
+    )
+    conversation = models.ForeignKey(
+        Conversation, on_delete=models.CASCADE, related_name="reads"
+    )
+    last_read_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "conversation_reads"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "conversation"],
+                name="conversation_reads_user_unique",
+            ),
+        ]
+
+
+class ConversationReview(models.Model):
+    reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="conversation_reviews",
+    )
+    conversation = models.ForeignKey(
+        Conversation, on_delete=models.CASCADE, related_name="reviews"
+    )
+    reason = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "conversation_reviews"
+        ordering = ["-created_at", "-id"]

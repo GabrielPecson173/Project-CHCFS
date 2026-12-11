@@ -48,7 +48,14 @@ class ProviderWebhookView(APIView):
                 counts["invalid"] += 1
                 continue
             _, created = inbound.record_event(
-                provider=self.provider, parsed=parsed, data=item
+                provider=self.provider,
+                parsed=parsed,
+                data=item,
+                line_key=(
+                    request.query_params.get("line", "").strip()
+                    if self.provider == inbound.SMSGATE
+                    else ""
+                ),
             )
             counts["new" if created else "duplicate"] += 1
         return Response({"status": "ok", **counts})

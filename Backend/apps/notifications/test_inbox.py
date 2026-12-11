@@ -202,6 +202,10 @@ class InboxApiTests(InboxTestCase):
         self.msg_a = self.receive("+639171234567", "From Ana", event_id="e1")
         self.msg_b = self.receive("+639189876543", "From Ben", event_id="e2")
         self.msg_none = self.receive("+639175550000", "Who?", event_id="e3")
+        self.msg_a.conversation.assigned_to = self.nurse_a
+        self.msg_a.conversation.save(update_fields=["assigned_to"])
+        self.msg_b.conversation.assigned_to = self.nurse_b
+        self.msg_b.conversation.save(update_fields=["assigned_to"])
 
     def ids(self, user: User, **params) -> set[int]:
         response = self.as_user(user).get(reverse("notifications:inbox-list"), params)
@@ -213,13 +217,15 @@ class InboxApiTests(InboxTestCase):
         self.assertEqual(response.status_code, 403)
 
     def test_scoping(self):
-        self.assertEqual(
-            self.ids(self.admin), {self.msg_a.pk, self.msg_b.pk, self.msg_none.pk}
-        )
+        # The legacy endpoint contains message bodies; sysadmins receive no
+        # legacy rows and use the metadata-only conversation queue instead.
+        self.assertEqual(self.ids(self.admin), set())
         self.assertEqual(self.ids(self.nurse_a), {self.msg_a.pk})
         self.assertEqual(self.ids(self.nurse_b), {self.msg_b.pk})
 
     def test_bhw_sees_assigned_patients_only(self):
+        self.msg_a.conversation.assigned_to = self.bhw
+        self.msg_a.conversation.save(update_fields=["assigned_to"])
         self.make_patient(self.center_a, 3, "Eve", "09191112222")
         self.receive("+639191112222", "From Eve", event_id="e4")
         self.assertEqual(self.ids(self.bhw), {self.msg_a.pk})
@@ -233,8 +239,8 @@ class InboxApiTests(InboxTestCase):
         self.assertEqual(self.ids(self.nurse_a), {self.msg_a.pk})
 
     def test_search(self):
-        self.assertEqual(self.ids(self.admin, search="Ben"), {self.msg_b.pk})
-        self.assertEqual(self.ids(self.admin, search="Who"), {self.msg_none.pk})
+        self.assertEqual(self.ids(self.nurse_a, search="Ana"), {self.msg_a.pk})
+        self.assertEqual(self.ids(self.admin, search="Who"), set())
 
     def test_detail_hides_other_center(self):
         url = reverse("notifications:inbox-detail", args=[self.msg_b.pk])
@@ -265,6 +271,8 @@ class ReplyTests(InboxTestCase):
     def setUp(self):
         super().setUp()
         self.message = self.receive("+639171234567", "Can I move my visit?")
+        self.message.conversation.assigned_to = self.nurse_a
+        self.message.conversation.save(update_fields=["assigned_to"])
         self.url = reverse("notifications:inbox-reply", args=[self.message.pk])
 
     def test_reply_queues_sms_and_marks_read(self):
@@ -312,6 +320,9 @@ class ReplyTests(InboxTestCase):
     def test_unlinked_sender_blocked(self):
         message = self.receive("+639175550000", "Who?", event_id="e9")
         InboundMessage.objects.filter(pk=message.pk).update(health_center=self.center_a)
+        message.conversation.health_center = self.center_a
+        message.conversation.assigned_to = self.nurse_a
+        message.conversation.save(update_fields=["health_center", "assigned_to"])
         url = reverse("notifications:inbox-reply", args=[message.pk])
         response = self.as_user(self.nurse_a).post(url, {"body": "Hi"}, format="json")
         self.assertEqual(response.status_code, 400)

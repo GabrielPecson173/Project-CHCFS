@@ -17,6 +17,8 @@ class NotificationsConfig(AppConfig):
     label = "notifications"
 
     def ready(self) -> None:
+        from apps.notifications import checks  # noqa: F401
+
         if _is_runserver_serving():
             from apps.notifications.worker import start_background_worker
 

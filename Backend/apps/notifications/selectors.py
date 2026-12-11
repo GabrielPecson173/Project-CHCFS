@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from django.contrib.auth.models import AnonymousUser
-from django.db.models import Exists, OuterRef, Q, QuerySet
+from django.db.models import Exists, F, OuterRef, Q, QuerySet
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -10,6 +10,7 @@ from apps.accounts.selectors import scope_to_health_center
 from apps.health_centers.models import HealthCenter
 from apps.notifications.defaults import DEFAULT_TEMPLATES
 from apps.notifications.models import (
+    Conversation,
     InboundMessage,
     MessageTemplate,
     Notification,
@@ -148,21 +149,77 @@ def recent_failure_count(user: User | AnonymousUser) -> int:
     )
 
 
+def visible_conversations(user: User | AnonymousUser) -> QuerySet[Conversation]:
+    """Conversations this staff member may access without a review grant."""
+    queryset = Conversation.objects.select_related(
+        "health_center", "line", "patient", "assigned_to", "created_by"
+    )
+    if not user.is_authenticated or not user.is_active:
+        return queryset.none()
+
+    role = getattr(user, "role", None)
+    if role == User.Role.SYSTEM_ADMIN:
+        return queryset.filter(health_center__isnull=True)
+    if user.health_center_id is None:
+        return queryset.none()
+    if role == User.Role.NURSE_MIDWIFE:
+        return queryset.filter(
+            health_center_id=user.health_center_id,
+            assigned_to=user,
+        )
+    if role == User.Role.BHW:
+        return queryset.filter(
+            health_center_id=user.health_center_id,
+            assigned_to=user,
+            patient__assigned_bhw=user,
+        )
+    if role == User.Role.HEALTH_CENTER_ADMIN:
+        return queryset.filter(health_center_id=user.health_center_id).filter(
+            Q(assigned_to__isnull=True) | Q(assigned_to=user) | _stranded_q()
+        )
+    return queryset.none()
+
+
+def _stranded_q() -> Q:
+    """Owner is inactive, or a BHW owner no longer assigned to the linked patient."""
+    return Q(assigned_to__is_active=False) | (
+        Q(assigned_to__role=User.Role.BHW)
+        & (Q(patient__isnull=True) | ~Q(patient__assigned_bhw=F("assigned_to")))
+    )
+
+
+def stranded_conversations(user: User | AnonymousUser) -> QuerySet[Conversation]:
+    """Stranded conversations in the admin's own center. Health center admin only."""
+    queryset = Conversation.objects.select_related(
+        "health_center", "line", "patient", "assigned_to", "created_by"
+    )
+    if (
+        not user.is_authenticated
+        or not user.is_active
+        or getattr(user, "role", None) != User.Role.HEALTH_CENTER_ADMIN
+        or user.health_center_id is None
+    ):
+        return queryset.none()
+    return queryset.filter(health_center_id=user.health_center_id).filter(
+        _stranded_q()
+    )
+
+
 def inbox_list(
     user: User | AnonymousUser,
     *,
     unread: bool | None = None,
     search: str = "",
 ) -> QuerySet[InboundMessage]:
-    """Scoped inbox. BHW users only see their assigned patients."""
-    queryset = scope_to_health_center(
-        InboundMessage.objects.select_related(
-            "health_center", "patient", "patient__preference"
-        ),
-        user,
+    """Legacy inbox rows restricted to visible conversation ownership."""
+    queryset = InboundMessage.objects.select_related(
+        "health_center", "patient", "patient__preference", "conversation"
     )
-    if getattr(user, "role", None) == User.Role.BHW:
-        queryset = queryset.filter(patient__assigned_bhw=user)
+    # The legacy serializer contains message bodies. Sysadmins get metadata only
+    # through the dedicated conversation serializer introduced in the API stage.
+    if getattr(user, "role", None) == User.Role.SYSTEM_ADMIN:
+        return queryset.none()
+    queryset = queryset.filter(conversation__in=visible_conversations(user))
     if unread is not None:
         queryset = queryset.filter(read_at__isnull=unread)
     if term := search.strip():
